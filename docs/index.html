@@ -73,6 +73,9 @@
         <button type="button" data-main-tab="slides" class="main-tab-btn px-5 py-2 rounded-xl text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
           Presentaciones
         </button>
+        <button type="button" data-main-tab="tasks" class="main-tab-btn px-5 py-2 rounded-xl text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
+          Tareas
+        </button>
       </div>
       <div class="flex items-center gap-3">
         <button id="btnStaticConfig" type="button" class="hidden text-xs font-medium px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100 transition">
@@ -534,6 +537,195 @@
 
     </div>
 
+    <!-- ========================================================= -->
+    <!-- PESTAÑA 3: TAREAS (Subir PDF/apuntes, resumir y resolver) -->
+    <!-- ========================================================= -->
+    <div id="tab-tasks" class="hidden space-y-5">
+
+      <!-- Subida de archivos principales y PDFs de ejemplo -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-zinc-900">1. Archivo de la tarea o enunciado</h2>
+              <p class="text-xs text-zinc-500">Sube PDF, Word (.docx), texto o imagen con lo que te piden hacer.</p>
+            </div>
+            <button id="btnClearTaskFiles" type="button" class="text-xs font-medium text-zinc-400 hover:text-zinc-700 transition">Vaciar</button>
+          </div>
+          <label id="taskDropZone" for="taskFilesInput" class="block cursor-pointer rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 hover:bg-zinc-100/80 hover:border-zinc-400 p-5 text-center transition">
+            <div class="text-sm font-medium text-zinc-800">Arrastra tus archivos aquí o pulsa para elegir</div>
+            <div class="text-xs text-zinc-400 mt-1">PDF, DOCX, TXT, MD, PNG, JPG</div>
+            <input id="taskFilesInput" type="file" multiple accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp" class="hidden" />
+          </label>
+          <div id="taskFilesList" class="space-y-1.5 text-xs text-zinc-600"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-zinc-900">2. PDF o archivo de ejemplo (opcional)</h2>
+              <p class="text-xs text-zinc-500">Sube una entrega modelo, rúbrica o ejemplo resuelto para imitar su estilo y estructura.</p>
+            </div>
+            <button id="btnClearExampleFiles" type="button" class="text-xs font-medium text-zinc-400 hover:text-zinc-700 transition">Vaciar</button>
+          </div>
+          <label id="exampleDropZone" for="exampleFilesInput" class="block cursor-pointer rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 hover:bg-zinc-100/80 hover:border-zinc-400 p-5 text-center transition">
+            <div class="text-sm font-medium text-zinc-800">Arrastra ejemplos aquí o pulsa para elegir</div>
+            <div class="text-xs text-zinc-400 mt-1">Opcional · PDF, DOCX, TXT, MD, PNG, JPG</div>
+            <input id="exampleFilesInput" type="file" multiple accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp" class="hidden" />
+          </label>
+          <div id="exampleFilesList" class="space-y-1.5 text-xs text-zinc-600"></div>
+        </div>
+      </div>
+
+      <!-- Indicaciones extra + botones principales -->
+      <div class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 space-y-4">
+        <div class="space-y-1.5">
+          <label for="taskExtraText" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            Notas extra o texto pegado (opcional)
+          </label>
+          <textarea id="taskExtraText" rows="2"
+            placeholder="Añade aquí instrucciones del aula virtual, dudas concretas o pega directamente el enunciado si no tienes PDF..."
+            class="w-full rounded-xl bg-zinc-50/70 border border-zinc-200 px-3.5 py-2.5 text-sm leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-400 transition resize-y"></textarea>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <span id="taskStatusMsg" class="text-xs text-zinc-500">Sube un PDF o escribe el enunciado para empezar.</span>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button id="btnAnalyzeTask" type="button" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-900 transition">
+              Analizar lo que hay que hacer
+            </button>
+            <button id="btnAnalyzeAndSolve" type="button" class="px-5 py-2.5 rounded-xl text-sm font-medium bg-zinc-950 hover:bg-zinc-800 text-white shadow-xs transition">
+              Analizar y hacer todo
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Resumen detectado, checklist y selector de formato -->
+      <div id="taskAnalysisCard" class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold text-zinc-900">Resumen de lo que te piden y formato detectado</h3>
+            <p class="text-xs text-zinc-500">Puedes revisar el resumen, ajustar las instrucciones y elegir en qué formato quieres la respuesta.</p>
+          </div>
+          <span id="taskDetectedBadge" class="text-xs font-medium px-3 py-1 rounded-full bg-zinc-100 text-zinc-600">Pendiente de analizar</span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <label for="taskSummaryInput" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Resumen e instrucciones detectadas (editable)</label>
+            <textarea id="taskSummaryInput" rows="4"
+              placeholder="Aquí aparecerá el resumen claro de la tarea al analizar el PDF o enunciado..."
+              class="w-full rounded-xl bg-zinc-50/70 border border-zinc-200 px-3.5 py-2.5 text-sm leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-400 transition resize-y"></textarea>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Pasos y requisitos detectados</div>
+              <ul id="taskChecklist" class="space-y-1.5 text-xs text-zinc-600 bg-zinc-50/70 border border-zinc-200 rounded-xl p-3 min-h-[76px]">
+                <li class="text-zinc-400">Pulsa "Analizar lo que hay que hacer" para extraer requisitos y preguntas del PDF.</li>
+              </ul>
+            </div>
+            <div id="taskExampleNotesBox" class="hidden text-xs text-zinc-600 bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2.5"></div>
+          </div>
+        </div>
+
+        <div id="taskQuestionsBox" class="hidden space-y-1.5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Preguntas o apartados detectados</div>
+          <ul id="taskQuestionsList" class="space-y-1 text-xs text-zinc-700 bg-zinc-50/70 border border-zinc-200 rounded-xl p-3"></ul>
+        </div>
+
+        <!-- Selector de formato de salida -->
+        <div class="space-y-2 pt-2 border-t border-zinc-100">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Formato en el que quieres la respuesta</span>
+            <span class="text-xs text-zinc-400">Elige el que pidió el PDF u otro distinto</span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-task-format="auto" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-950 text-white shadow-xs transition">Según el PDF (Auto)</button>
+            <button type="button" data-task-format="ensayo" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Redacción / Ensayo</button>
+            <button type="button" data-task-format="preguntas" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Preguntas y respuestas</button>
+            <button type="button" data-task-format="informe" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Informe por apartados</button>
+            <button type="button" data-task-format="esquema" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Resumen / Esquema</button>
+            <button type="button" data-task-format="presentacion" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Diapositivas</button>
+            <button type="button" data-task-format="personalizado" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Personalizado</button>
+          </div>
+          <div id="taskCustomFormatRow" class="hidden pt-1">
+            <input id="taskCustomFormatInput" type="text"
+              placeholder="Describe el formato exacto: carta formal, guion de podcast, tabla comparativa, comentario de texto..."
+              class="w-full rounded-xl bg-zinc-50 border border-zinc-200 px-3.5 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900/10" />
+          </div>
+        </div>
+
+        <!-- Opciones de extensión, humanización, imitación de ejemplo y botón hacer -->
+        <div class="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-zinc-100">
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="flex items-center gap-2 text-xs text-zinc-600">
+              <span>Mín palabras</span>
+              <input id="taskMinWords" type="number" min="0" max="5000" placeholder="Auto"
+                class="w-20 rounded-lg bg-zinc-50 border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900/10" />
+            </div>
+            <div class="flex items-center gap-2 text-xs text-zinc-600">
+              <span>Máx palabras</span>
+              <input id="taskMaxWords" type="number" min="0" max="6000" placeholder="Auto"
+                class="w-20 rounded-lg bg-zinc-50 border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900/10" />
+            </div>
+
+            <div class="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-zinc-50 border border-zinc-200">
+              <span class="text-xs font-medium text-zinc-700">Texto humanizado</span>
+              <button id="taskHumanizeToggle" type="button" role="switch" aria-checked="true" data-enabled="true"
+                class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-zinc-950 p-0.5 transition-colors focus:outline-none">
+                <span class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform translate-x-4"></span>
+              </button>
+              <span id="taskHumanizeState" class="text-[11px] font-semibold text-zinc-900 w-7">ON</span>
+            </div>
+
+            <div class="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-zinc-50 border border-zinc-200">
+              <span class="text-xs font-medium text-zinc-700">Imitar ejemplo</span>
+              <button id="taskExampleToggle" type="button" role="switch" aria-checked="true" data-enabled="true"
+                class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-zinc-950 p-0.5 transition-colors focus:outline-none">
+                <span class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform translate-x-4"></span>
+              </button>
+              <span id="taskExampleState" class="text-[11px] font-semibold text-zinc-900 w-7">ON</span>
+            </div>
+          </div>
+
+          <button id="btnSolveTask" type="button" class="px-5 py-2.5 rounded-xl text-sm font-medium bg-zinc-950 hover:bg-zinc-800 text-white shadow-xs transition">
+            Hacer la tarea
+          </button>
+        </div>
+      </div>
+
+      <!-- Resultado completo de la tarea -->
+      <div class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Tarea resuelta</span>
+            <span id="taskAiBadge" class="hidden text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">0% IA</span>
+          </div>
+          <span id="taskOutCounter" class="text-xs text-zinc-400">0 palabras</span>
+        </div>
+
+        <textarea id="taskOutputText" readonly rows="12"
+          placeholder="Aquí aparecerá tu tarea completada en el formato que hayas elegido..."
+          class="w-full rounded-xl bg-zinc-50/70 border border-zinc-200 p-4 text-[15px] leading-relaxed focus:outline-none resize-y"></textarea>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button id="btnSendTaskToRewrite" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">
+            Enviar a Reescribir texto
+          </button>
+          <div class="flex items-center gap-2">
+            <button id="btnCopyTask" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">
+              Copiar resultado
+            </button>
+            <button id="btnDownloadTask" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white shadow-xs transition">
+              Descargar (.txt)
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
   </div>
 
   <script>
@@ -676,6 +868,7 @@
 
         $('tab-rewrite').classList.toggle('hidden', target !== 'rewrite');
         $('tab-slides').classList.toggle('hidden', target !== 'slides');
+        $('tab-tasks').classList.toggle('hidden', target !== 'tasks');
       });
     });
 
@@ -1615,6 +1808,505 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
       a.download = lastOralText && !lastSlides.length ? 'texto_oral.txt' : 'presentacion_canva.txt';
       a.click();
       URL.revokeObjectURL(url);
+    });
+
+    // -----------------------------------------------------------------------
+    // PESTAÑA 3: TAREAS (PDF, ejemplo, detección de formato y resolución)
+    // -----------------------------------------------------------------------
+    let taskFiles = [];
+    let exampleFiles = [];
+    let selectedTaskFormat = 'auto';
+    let detectedTaskFormat = '';
+    let taskHumanizeOn = true;
+    let taskExampleOn = true;
+
+    const TASK_FORMAT_LABELS = {
+      auto: 'Según el PDF (Auto)',
+      ensayo: 'Redacción / Ensayo',
+      preguntas: 'Preguntas y respuestas',
+      informe: 'Informe por apartados',
+      esquema: 'Resumen / Esquema',
+      presentacion: 'Diapositivas',
+      personalizado: 'Formato personalizado',
+    };
+
+    function readFilePayload(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const raw = String(reader.result || '');
+          const comma = raw.indexOf(',');
+          const b64 = comma >= 0 ? raw.slice(comma + 1) : '';
+          resolve({
+            name: file.name,
+            mime: file.type || 'application/octet-stream',
+            size: file.size || 0,
+            data_b64: b64,
+          });
+        };
+        reader.onerror = () => reject(new Error(`No se pudo leer ${file.name}`));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function formatBytes(n) {
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function renderFileChips(containerEl, list, isExample) {
+      containerEl.innerHTML = '';
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.className = 'text-xs text-zinc-400 pt-1';
+        empty.textContent = isExample ? 'Sin archivos de ejemplo subidos.' : 'Sin archivos de tarea subidos.';
+        containerEl.appendChild(empty);
+        return;
+      }
+      list.forEach((f, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 rounded-xl bg-zinc-50 border border-zinc-200 px-3 py-2';
+        row.innerHTML = `
+          <div class="min-w-0 truncate">
+            <span class="font-medium text-zinc-800">${escapeHtml(f.name)}</span>
+            <span class="text-zinc-400 ml-1.5">${formatBytes(f.size)}</span>
+          </div>
+          <button type="button" data-idx="${idx}" class="text-xs font-medium text-zinc-400 hover:text-rose-600 transition">Quitar</button>
+        `;
+        row.querySelector('button').addEventListener('click', () => {
+          list.splice(idx, 1);
+          renderFileChips(containerEl, list, isExample);
+        });
+        containerEl.appendChild(row);
+      });
+    }
+
+    async function addFilesToBucket(fileList, bucket, containerEl, isExample) {
+      const incoming = Array.from(fileList || []);
+      for (const f of incoming) {
+        try {
+          const payload = await readFilePayload(f);
+          bucket.push(payload);
+        } catch (err) {
+          showToast(err.message || 'Error leyendo archivo');
+        }
+      }
+      renderFileChips(containerEl, bucket, isExample);
+    }
+
+    function bindDropZone(zoneId, inputId, bucket, listId, isExample) {
+      const zone = $(zoneId);
+      const input = $(inputId);
+      const listEl = $(listId);
+      renderFileChips(listEl, bucket, isExample);
+      input.addEventListener('change', async () => {
+        await addFilesToBucket(input.files, bucket, listEl, isExample);
+        input.value = '';
+      });
+      ['dragenter', 'dragover'].forEach((evt) => {
+        zone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          zone.classList.add('border-zinc-900', 'bg-zinc-100');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        zone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          zone.classList.remove('border-zinc-900', 'bg-zinc-100');
+        });
+      });
+      zone.addEventListener('drop', async (e) => {
+        if (e.dataTransfer?.files?.length) {
+          await addFilesToBucket(e.dataTransfer.files, bucket, listEl, isExample);
+        }
+      });
+    }
+
+    bindDropZone('taskDropZone', 'taskFilesInput', taskFiles, 'taskFilesList', false);
+    bindDropZone('exampleDropZone', 'exampleFilesInput', exampleFiles, 'exampleFilesList', true);
+
+    $('btnClearTaskFiles').addEventListener('click', () => {
+      taskFiles = [];
+      renderFileChips($('taskFilesList'), taskFiles, false);
+    });
+    $('btnClearExampleFiles').addEventListener('click', () => {
+      exampleFiles = [];
+      renderFileChips($('exampleFilesList'), exampleFiles, true);
+    });
+
+    document.querySelectorAll('.task-fmt-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedTaskFormat = btn.dataset.taskFormat;
+        document.querySelectorAll('.task-fmt-btn').forEach((b) => {
+          b.className = 'task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition';
+        });
+        btn.className = 'task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-950 text-white shadow-xs transition';
+        $('taskCustomFormatRow').classList.toggle('hidden', selectedTaskFormat !== 'personalizado');
+      });
+    });
+
+    function bindSwitchPill(btnId, stateId, onToggle) {
+      const btn = $(btnId);
+      const stateEl = $(stateId);
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.enabled !== 'true';
+        btn.dataset.enabled = String(next);
+        btn.setAttribute('aria-checked', String(next));
+        btn.classList.toggle('bg-zinc-950', next);
+        btn.classList.toggle('bg-zinc-300', !next);
+        const thumb = btn.querySelector('span');
+        thumb.classList.toggle('translate-x-4', next);
+        thumb.classList.toggle('translate-x-0', !next);
+        stateEl.textContent = next ? 'ON' : 'OFF';
+        stateEl.classList.toggle('text-zinc-900', next);
+        stateEl.classList.toggle('text-zinc-400', !next);
+        onToggle(next);
+      });
+    }
+
+    bindSwitchPill('taskHumanizeToggle', 'taskHumanizeState', (v) => { taskHumanizeOn = v; });
+    bindSwitchPill('taskExampleToggle', 'taskExampleState', (v) => { taskExampleOn = v; });
+
+    function applyAnalysisToUI(data) {
+      $('taskSummaryInput').value = data.summary || '';
+      detectedTaskFormat = data.detected_format_key || 'ensayo';
+      const label = data.detected_format_label || TASK_FORMAT_LABELS[detectedTaskFormat] || detectedTaskFormat;
+      const badge = $('taskDetectedBadge');
+      badge.textContent = `Formato detectado: ${label}`;
+      badge.className = 'text-xs font-medium px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+
+      const checklistEl = $('taskChecklist');
+      checklistEl.innerHTML = '';
+      const steps = Array.isArray(data.checklist) && data.checklist.length ? data.checklist : ['Leer requisitos completos del enunciado'];
+      steps.forEach((step, i) => {
+        const li = document.createElement('li');
+        li.className = 'text-zinc-700';
+        li.textContent = `${i + 1}. ${step}`;
+        checklistEl.appendChild(li);
+      });
+
+      const qBox = $('taskQuestionsBox');
+      const qList = $('taskQuestionsList');
+      const questions = Array.isArray(data.detected_questions) ? data.detected_questions.filter(Boolean) : [];
+      if (questions.length) {
+        qBox.classList.remove('hidden');
+        qList.innerHTML = '';
+        questions.forEach((q, i) => {
+          const li = document.createElement('li');
+          li.textContent = `${i + 1}. ${q}`;
+          qList.appendChild(li);
+        });
+      } else {
+        qBox.classList.add('hidden');
+      }
+
+      const exBox = $('taskExampleNotesBox');
+      if (data.example_notes) {
+        exBox.classList.remove('hidden');
+        exBox.innerHTML = `<span class="font-semibold text-zinc-800">Notas del ejemplo:</span> ${escapeHtml(data.example_notes)}`;
+      } else {
+        exBox.classList.add('hidden');
+      }
+
+      if (data.suggested_min_words && !$('taskMinWords').value) {
+        $('taskMinWords').value = data.suggested_min_words;
+      }
+      if (data.suggested_max_words && !$('taskMaxWords').value) {
+        $('taskMaxWords').value = data.suggested_max_words;
+      }
+    }
+
+    function filePayloadToGeminiParts(filesList, sectionLabel) {
+      const parts = [];
+      if (!filesList.length) return parts;
+      parts.push({ text: `--- ${sectionLabel} (${filesList.length} archivo(s)) ---` });
+      for (const f of filesList) {
+        const name = f.name || 'archivo';
+        const mime = f.mime || 'application/octet-stream';
+        if (mime === 'application/pdf' || name.toLowerCase().endsWith('.pdf')) {
+          parts.push({ text: `[Archivo PDF: ${name}]` });
+          parts.push({ inlineData: { mimeType: 'application/pdf', data: f.data_b64 } });
+        } else if (mime.startsWith('image/')) {
+          parts.push({ text: `[Imagen: ${name}]` });
+          parts.push({ inlineData: { mimeType: mime, data: f.data_b64 } });
+        } else {
+          try {
+            const bytes = Uint8Array.from(atob(f.data_b64), (c) => c.charCodeAt(0));
+            const decoded = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+            parts.push({ text: `[Archivo ${name}]\n${decoded.slice(0, 12000)}` });
+          } catch {
+            parts.push({ text: `[Archivo adjunto: ${name}]` });
+          }
+        }
+      }
+      return parts;
+    }
+
+    async function directGeminiTaskAnalyze(payload) {
+      const parts = [
+        ...filePayloadToGeminiParts(payload.files || [], 'ARCHIVO DE LA TAREA'),
+        ...filePayloadToGeminiParts(payload.example_files || [], 'EJEMPLO DE REFERENCIA'),
+      ];
+      if (payload.extra_text) {
+        parts.push({ text: `--- INDICACIONES ADICIONALES ---\n${payload.extra_text}` });
+      }
+      parts.push({
+        text: 'Analiza todo el material y devuelve ÚNICAMENTE un JSON válido con: '
+          + '{"summary":"...","checklist":["..."],"detected_format_key":"ensayo|preguntas|informe|esquema|presentacion|personalizado","detected_format_label":"...","detected_questions":["..."],"suggested_min_words":null,"suggested_max_words":null,"example_notes":"..."}'
+      });
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(directApiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+        }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) throw new Error(json?.error?.message || `Error Gemini (${resp.status})`);
+      const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      return JSON.parse(raw);
+    }
+
+    async function directGeminiTaskSolve(payload) {
+      const outEl = $('taskOutputText');
+      const parts = [
+        ...filePayloadToGeminiParts(payload.files || [], 'ARCHIVO DE LA TAREA'),
+        ...(payload.follow_example ? filePayloadToGeminiParts(payload.example_files || [], 'EJEMPLO A IMITAR') : []),
+      ];
+      const effFmt = payload.output_format === 'auto' ? detectedTaskFormat : payload.output_format;
+      const fmtDesc = effFmt === 'personalizado'
+        ? (payload.custom_format || 'Formato adaptado a la tarea')
+        : (TASK_FORMAT_LABELS[effFmt] || effFmt);
+      const minW = payload.min_words ? `Mínimo ${payload.min_words} palabras.` : '';
+      const maxW = payload.max_words ? `Máximo ${payload.max_words} palabras.` : '';
+      parts.push({
+        text: `Resumen/instrucciones: ${payload.analysis_summary || ''}\nNotas extra: ${payload.extra_text || ''}\nFormato obligatorio: ${fmtDesc}. ${minW} ${maxW}\n`
+          + (payload.humanize_output ? 'Escribe en español natural y humano, mezclando frases cortas y medianas sin clichés ni guiones largos (—).' : 'Redacta con claridad y rigor.')
+      });
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse&key=${encodeURIComponent(directApiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: { temperature: 0.72, topP: 0.94, maxOutputTokens: 3200 },
+        }),
+      });
+      if (!resp.ok) throw new Error(`Error Gemini (${resp.status})`);
+      const reader = resp.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      let full = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() || '';
+        for (const l of lines) {
+          if (!l.startsWith('data:')) continue;
+          const raw = l.slice(5).trim();
+          if (!raw || raw === '[DONE]') continue;
+          try {
+            const obj = JSON.parse(raw);
+            const t = obj?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            if (t) {
+              full += t;
+              outEl.value = full;
+              updateCounter(outEl, $('taskOutCounter'));
+            }
+          } catch {}
+        }
+      }
+      const metrics = clientAnalyzeAI(full);
+      return { final_text: full, after: metrics };
+    }
+
+    async function runAnalyzeTask() {
+      const extraText = $('taskExtraText').value.trim();
+      if (!taskFiles.length && !extraText) {
+        showToast('Sube un archivo o escribe el enunciado primero');
+        return false;
+      }
+      if (staticMode && !directApiKey && !remoteUrl) {
+        $('staticSetupBox').classList.remove('hidden');
+        showToast('Configura tu API key de Gemini arriba para usar en modo estático');
+        return false;
+      }
+
+      const btn = $('btnAnalyzeTask');
+      btn.disabled = true;
+      btn.textContent = 'Analizando...';
+      $('taskStatusMsg').textContent = 'Leyendo archivos y detectando qué hay que hacer...';
+      $('globalStatus').textContent = 'Analizando tarea...';
+
+      const payload = { files: taskFiles, example_files: exampleFiles, extra_text: extraText };
+      try {
+        let data;
+        if (staticMode && !remoteUrl) {
+          data = await directGeminiTaskAnalyze(payload);
+        } else {
+          const resp = await fetch(`${backendBase}/api/task/analyze`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          data = await resp.json();
+          if (!resp.ok) throw new Error(data.detail || `Error ${resp.status}`);
+        }
+        applyAnalysisToUI(data);
+        $('taskStatusMsg').textContent = 'Análisis listo. Revisa el formato o pulsa "Hacer la tarea".';
+        $('globalStatus').textContent = 'Análisis listo';
+        return true;
+      } catch (err) {
+        $('taskStatusMsg').textContent = `Error: ${err.message}`;
+        $('globalStatus').textContent = 'Error';
+        showToast(err.message);
+        return false;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Analizar lo que hay que hacer';
+      }
+    }
+
+    async function runSolveTask() {
+      const extraText = $('taskExtraText').value.trim();
+      const summaryVal = $('taskSummaryInput').value.trim();
+      if (!taskFiles.length && !extraText && !summaryVal) {
+        showToast('Sube un archivo o describe la tarea primero');
+        return;
+      }
+      if (staticMode && !directApiKey && !remoteUrl) {
+        $('staticSetupBox').classList.remove('hidden');
+        showToast('Configura tu API key de Gemini arriba para usar en modo estático');
+        return;
+      }
+
+      const btnSolve = $('btnSolveTask');
+      btnSolve.disabled = true;
+      btnSolve.textContent = 'Haciendo tarea...';
+      $('taskOutputText').value = '';
+      $('taskAiBadge').classList.add('hidden');
+      $('taskOutCounter').textContent = '0 palabras';
+      $('taskStatusMsg').textContent = 'Redactando la tarea en el formato elegido...';
+      $('globalStatus').textContent = 'Resolviendo tarea...';
+
+      const minVal = $('taskMinWords').value ? Number($('taskMinWords').value) : null;
+      const maxVal = $('taskMaxWords').value ? Number($('taskMaxWords').value) : null;
+      const payload = {
+        files: taskFiles,
+        example_files: exampleFiles,
+        extra_text: extraText,
+        analysis_summary: summaryVal,
+        output_format: selectedTaskFormat === 'auto' ? (detectedTaskFormat || 'auto') : selectedTaskFormat,
+        custom_format: $('taskCustomFormatInput').value.trim(),
+        min_words: minVal,
+        max_words: maxVal,
+        humanize_output: taskHumanizeOn,
+        follow_example: taskExampleOn,
+      };
+
+      try {
+        let doneData = null;
+        if (staticMode && !remoteUrl) {
+          doneData = await directGeminiTaskSolve(payload);
+        } else {
+          const resp = await fetch(`${backendBase}/api/task/solve`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (!resp.ok) {
+            const errJson = await resp.json().catch(() => ({}));
+            throw new Error(errJson.detail || `Error ${resp.status}`);
+          }
+          const reader = resp.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let evName = '';
+          let live = '';
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              if (line.startsWith('event:')) {
+                evName = line.slice(6).trim();
+              } else if (line.startsWith('data:')) {
+                const raw = line.slice(5).trim();
+                if (!raw) continue;
+                const parsed = JSON.parse(raw);
+                if (evName === 'token') {
+                  live += parsed.token || '';
+                  $('taskOutputText').value = live;
+                  updateCounter($('taskOutputText'), $('taskOutCounter'));
+                } else if (evName === 'done') {
+                  doneData = parsed;
+                } else if (evName === 'error') {
+                  throw new Error(parsed.error || 'Error generando tarea');
+                }
+              }
+            }
+          }
+        }
+
+        if (doneData) {
+          $('taskOutputText').value = doneData.final_text || '';
+          updateCounter($('taskOutputText'), $('taskOutCounter'));
+          if (doneData.after) {
+            const badge = $('taskAiBadge');
+            badge.textContent = `${doneData.after.ai_probability}% IA`;
+            badge.classList.remove('hidden');
+          }
+          $('taskStatusMsg').textContent = 'Tarea terminada.';
+          $('globalStatus').textContent = 'Listo';
+        }
+      } catch (err) {
+        $('taskStatusMsg').textContent = `Error: ${err.message}`;
+        $('globalStatus').textContent = 'Error';
+        showToast(err.message);
+      } finally {
+        btnSolve.disabled = false;
+        btnSolve.textContent = 'Hacer la tarea';
+      }
+    }
+
+    $('btnAnalyzeTask').addEventListener('click', runAnalyzeTask);
+    $('btnSolveTask').addEventListener('click', runSolveTask);
+    $('btnAnalyzeAndSolve').addEventListener('click', async () => {
+      const ok = await runAnalyzeTask();
+      if (ok) await runSolveTask();
+    });
+
+    $('btnCopyTask').addEventListener('click', async () => {
+      const txt = $('taskOutputText').value.trim();
+      if (!txt) return;
+      await navigator.clipboard.writeText(txt);
+      showToast('Tarea copiada al portapapeles');
+    });
+
+    $('btnDownloadTask').addEventListener('click', () => {
+      const txt = $('taskOutputText').value.trim();
+      if (!txt) return;
+      const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'tarea_resuelta.txt';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    $('btnSendTaskToRewrite').addEventListener('click', () => {
+      const txt = $('taskOutputText').value.trim();
+      if (!txt) return;
+      inputEl.value = txt;
+      updateCounter(inputEl, $('inCounter'));
+      document.querySelector('[data-main-tab="rewrite"]').click();
+      showToast('Texto enviado a Reescribir texto');
     });
   </script>
 </body>

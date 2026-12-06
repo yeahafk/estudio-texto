@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import threading
 import time
@@ -117,6 +118,10 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertIn("presMinWords", r_idx.text)
                 self.assertIn("presMaxWords", r_idx.text)
                 self.assertIn('id="slidesContainer" class="space-y-4"', r_idx.text)
+                self.assertIn("Tareas", r_idx.text)
+                self.assertIn("Analizar lo que hay que hacer", r_idx.text)
+                self.assertIn("PDF o archivo de ejemplo", r_idx.text)
+                self.assertIn("Hacer la tarea", r_idx.text)
                 self.assertNotIn("<header", r_idx.text)
                 self.assertLess(r_idx.text.index("</main>"), r_idx.text.index("arcBefore"))
                 self.assertNotIn("qwen", r_idx.text.lower())
@@ -276,6 +281,71 @@ class TestHumanizadorPro(unittest.TestCase):
                 img_data = r_img.json()
                 self.assertTrue(img_data["image_data_url"].startswith("data:image/"))
                 print("\n[Live Slide Image] Prompt:", img_data["prompt"], "| MIME:", img_data["mime"])
+
+            # Probar nueva pestaña Tareas (/api/task/analyze y /api/task/solve con TXT + ejemplo)
+            task_b64 = base64.b64encode(
+                (
+                    "Actividad de Lengua: Escribe una redaccion argumentativa de 120 a 220 palabras "
+                    "sobre por que leer libros en papel sigue teniendo ventajas frente a las pantallas."
+                ).encode("utf-8")
+            ).decode("ascii")
+            example_b64 = base64.b64encode(
+                (
+                    "Ejemplo de entrega: Empieza directo con una opinion personal breve, "
+                    "usa dos ejemplos cotidianos y cierra sin decir 'en conclusion'."
+                ).encode("utf-8")
+            ).decode("ascii")
+
+            with httpx.Client(timeout=120.0) as client:
+                r_ana = client.post(
+                    "http://127.0.0.1:8009/api/task/analyze",
+                    json={
+                        "files": [{"name": "enunciado.txt", "mime": "text/plain", "data_b64": task_b64}],
+                        "example_files": [{"name": "ejemplo.txt", "mime": "text/plain", "data_b64": example_b64}],
+                        "extra_text": "",
+                    },
+                )
+                self.assertEqual(r_ana.status_code, 200)
+                ana_data = r_ana.json()
+                print("\n[Live Task Analyze]:", ana_data)
+                self.assertTrue(ana_data.get("summary"))
+                self.assertTrue(ana_data.get("detected_format_key"))
+
+            task_done = None
+            task_event = ""
+            with httpx.Client(timeout=120.0) as client:
+                with client.stream(
+                    "POST",
+                    "http://127.0.0.1:8009/api/task/solve",
+                    json={
+                        "files": [{"name": "enunciado.txt", "mime": "text/plain", "data_b64": task_b64}],
+                        "example_files": [{"name": "ejemplo.txt", "mime": "text/plain", "data_b64": example_b64}],
+                        "analysis_summary": ana_data.get("summary", ""),
+                        "output_format": "ensayo",
+                        "min_words": 100,
+                        "max_words": 230,
+                        "humanize_output": True,
+                        "follow_example": True,
+                    },
+                ) as t_resp:
+                    self.assertEqual(t_resp.status_code, 200)
+                    for line in t_resp.iter_lines():
+                        if line.startswith("event:"):
+                            task_event = line.split(":", 1)[1].strip()
+                        elif line.startswith("data:"):
+                            tdata = json.loads(line.split(":", 1)[1].strip())
+                            if task_event == "done":
+                                task_done = tdata
+                            elif task_event == "error":
+                                self.fail(f"Task SSE error: {tdata}")
+
+            self.assertIsNotNone(task_done)
+            task_final = task_done["final_text"]
+            task_after = task_done["after"]
+            print("\n[Live Task Solve]:\n", task_final)
+            print("[Live Task Solve Metrics]:", task_after)
+            self.assertGreater(len(task_final), 120)
+            self.assertLess(task_after["ai_probability"], 15)
         finally:
             server.should_exit = True
             t.join(timeout=5)

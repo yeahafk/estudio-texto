@@ -12,11 +12,14 @@ Ejecución:
 from __future__ import annotations
 
 import base64
+import io
 import json
 import math
 import os
 import random
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from typing import AsyncIterator
 from urllib.parse import quote
@@ -1353,6 +1356,320 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
             pass
 
     raise HTTPException(status_code=502, detail="No se pudo generar la imagen en este momento.")
+
+
+# ---------------------------------------------------------------------------
+# Pestaña Tareas: Análisis de PDF / archivos + Resolución con ejemplos y formato
+# ---------------------------------------------------------------------------
+class UploadedFilePayload(BaseModel):
+    name: str = "archivo"
+    mime: str = "application/octet-stream"
+    data_b64: str = ""
+
+
+class TaskAnalyzeRequest(BaseModel):
+    files: list[UploadedFilePayload] = Field(default_factory=list)
+    example_files: list[UploadedFilePayload] = Field(default_factory=list)
+    extra_text: str = ""
+
+
+class TaskSolveRequest(BaseModel):
+    files: list[UploadedFilePayload] = Field(default_factory=list)
+    example_files: list[UploadedFilePayload] = Field(default_factory=list)
+    extra_text: str = ""
+    analysis_summary: str = ""
+    output_format: str = "auto"
+    custom_format: str = ""
+    min_words: int | None = None
+    max_words: int | None = None
+    humanize_output: bool = True
+    follow_example: bool = True
+
+
+TASK_FORMAT_DESCRIPTIONS: dict[str, str] = {
+    "auto": "Respeta exactamente el formato y estructura que pide el enunciado o el archivo de ejemplo.",
+    "ensayo": "Redacción / Ensayo continuo en párrafos bien hilados (con introducción, desarrollo y cierre), sin viñetas ni subtítulos artificiales.",
+    "preguntas": "Formato Preguntas y Respuestas: repite o numera claramente cada pregunta/apartado detectado y da su respuesta completa debajo en lenguaje natural.",
+    "informe": "Informe estructurado por apartados claros (título de cada sección y explicación clara debajo, manteniendo rigor).",
+    "esquema": "Resumen / Esquema de estudio claro y ordenado, fácil de repasar, con ideas clave y explicaciones breves.",
+    "presentacion": "Contenido por diapositivas listas para presentación (Página 1, Página 2... con título corto y puntos breves).",
+    "personalizado": "Sigue exactamente el formato personalizado indicado por el usuario.",
+}
+
+
+def _file_to_gemini_parts(f: UploadedFilePayload, prefix_label: str) -> list[dict]:
+    """Convierte PDF, imágenes, DOCX o texto plano en parts válidos para Gemini."""
+    name_lower = (f.name or "").lower()
+    mime = (f.mime or "").lower().split(";")[0].strip()
+
+    if not f.data_b64:
+        return []
+
+    raw_b64 = f.data_b64.split(",", 1)[1] if "," in f.data_b64 else f.data_b64
+    try:
+        raw_bytes = base64.b64decode(raw_b64)
+    except Exception:
+        return []
+
+    # 1. Word (.docx) -> extraer texto de word/document.xml con stdlib
+    if name_lower.endswith(".docx") or "wordprocessingml" in mime:
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+                xml_data = zf.read("word/document.xml")
+            root = ET.fromstring(xml_data)
+            ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+            paras: list[str] = []
+            for p in root.findall(".//w:p", ns):
+                texts = [t.text for t in p.findall(".//w:t", ns) if t.text]
+                if texts:
+                    paras.append("".join(texts))
+            extracted = "\n".join(paras).strip()
+            if extracted:
+                return [{"text": f"[{prefix_label}: {f.name}]\n{extracted[:45000]}"}]
+        except Exception:
+            pass
+
+    # 2. Texto plano / Markdown / CSV / JSON
+    if mime.startswith("text/") or name_lower.endswith((".txt", ".md", ".csv", ".json", ".rtf")):
+        txt = raw_bytes.decode("utf-8", errors="replace").strip()
+        if txt:
+            return [{"text": f"[{prefix_label}: {f.name}]\n{txt[:45000]}"}]
+
+    # 3. PDF e Imágenes nativas soportadas por Gemini
+    supported_mime = mime
+    if not supported_mime or supported_mime == "application/octet-stream":
+        if name_lower.endswith(".pdf"):
+            supported_mime = "application/pdf"
+        elif name_lower.endswith(".png"):
+            supported_mime = "image/png"
+        elif name_lower.endswith((".jpg", ".jpeg")):
+            supported_mime = "image/jpeg"
+        elif name_lower.endswith(".webp"):
+            supported_mime = "image/webp"
+
+    if supported_mime in {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"}:
+        clean_b64 = base64.b64encode(raw_bytes).decode("ascii")
+        return [
+            {"text": f"[{prefix_label}: {f.name}]"},
+            {"inlineData": {"mimeType": supported_mime, "data": clean_b64}},
+        ]
+
+    # Respaldo texto UTF-8
+    fallback_txt = raw_bytes.decode("utf-8", errors="ignore").strip()
+    if fallback_txt:
+        return [{"text": f"[{prefix_label}: {f.name}]\n{fallback_txt[:30000]}"}]
+    return []
+
+
+def _build_task_parts(
+    files: list[UploadedFilePayload],
+    example_files: list[UploadedFilePayload],
+    extra_text: str,
+    instruction_text: str,
+) -> list[dict]:
+    parts: list[dict] = []
+    for f in files:
+        parts.extend(_file_to_gemini_parts(f, "ARCHIVO DE LA TAREA"))
+    for ef in example_files:
+        parts.extend(_file_to_gemini_parts(ef, "ARCHIVO DE EJEMPLO (IMITAR ESTILO Y FORMATO)"))
+    if extra_text.strip():
+        parts.append({"text": f"[INSTRUCCIONES O TEXTO ADICIONAL DEL USUARIO]\n{extra_text.strip()}"})
+    parts.append({"text": instruction_text})
+    return parts
+
+
+@app.post("/api/task/analyze")
+async def analyze_task_endpoint(req: TaskAnalyzeRequest) -> dict:
+    if not req.files and not req.extra_text.strip():
+        raise HTTPException(status_code=400, detail="Sube al menos un archivo o escribe el enunciado de la tarea.")
+
+    api_key = _get_api_key()
+    model = _resolve_model(None)
+
+    sys_prompt = """Eres un asistente académico experto analizando enunciados, rúbricas, PDFs y apuntes de tareas escolares o universitarias.
+Lee TODOS los archivos de la tarea (y los archivos de ejemplo si los hay) y devuelve un JSON estricto con estas claves exactas:
+{
+  "summary": "Resumen claro en 2-4 frases de todo lo que pide la tarea.",
+  "checklist": ["Punto concreto 1 que hay que hacer", "Punto concreto 2", "..."],
+  "detected_format_key": "una sola clave exacta entre: ensayo | preguntas | informe | esquema | presentacion | personalizado",
+  "detected_format_label": "Nombre descriptivo del formato que pide la tarea (ej: Preguntas cortas de desarrollo, Ensayo argumentativo, Informe técnico...)",
+  "detected_questions": ["Pregunta o apartado 1 detectado (si hay)", "..."],
+  "suggested_min_words": null o entero si el enunciado indica mínimo de palabras,
+  "suggested_max_words": null o entero si el enunciado indica máximo de palabras,
+  "example_notes": "Si hay archivo de ejemplo, explica brevemente su estilo, estructura y formato; si no hay ejemplo, cadena vacía."
+}
+Responde ÚNICAMENTE con el JSON válido."""
+
+    parts = _build_task_parts(
+        req.files,
+        req.example_files,
+        req.extra_text,
+        "Analiza la tarea completa, resume todo lo que hay que hacer y detecta el formato esperado.",
+    )
+
+    timeout = httpx.Timeout(connect=10.0, read=90.0, write=30.0, pool=10.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        resp = await client.post(
+            f"{GEMINI_API_BASE}/models/{model}:generateContent",
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            json={
+                "systemInstruction": {"parts": [{"text": sys_prompt}]},
+                "contents": [{"role": "user", "parts": parts}],
+                "generationConfig": {
+                    "temperature": 0.2,
+                    "responseMimeType": "application/json",
+                },
+            },
+        )
+        if resp.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"Error analizando tarea ({resp.status_code}): {resp.text[:250]}")
+
+    raw_json = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "{}")
+    try:
+        parsed = json.loads(raw_json)
+    except Exception:
+        m = re.search(r"\{.*\}", raw_json, re.DOTALL)
+        parsed = json.loads(m.group(0)) if m else {"summary": raw_json, "checklist": [], "detected_format_key": "auto"}
+
+    valid_keys = {"ensayo", "preguntas", "informe", "esquema", "presentacion", "personalizado"}
+    if parsed.get("detected_format_key") not in valid_keys:
+        parsed["detected_format_key"] = "informe"
+    return parsed
+
+
+@app.post("/api/task/solve")
+async def solve_task_stream(req: TaskSolveRequest) -> StreamingResponse:
+    if not req.files and not req.extra_text.strip() and not req.analysis_summary.strip():
+        raise HTTPException(status_code=400, detail="Falta el contenido de la tarea para resolverla.")
+
+    if req.min_words is not None and req.min_words <= 0:
+        req.min_words = None
+    if req.max_words is not None and req.max_words <= 0:
+        req.max_words = None
+
+    async def _stream() -> AsyncIterator[str]:
+        try:
+            api_key = _get_api_key()
+            model = _resolve_model(None)
+        except Exception as exc:
+            yield _sse("error", {"error": str(exc)})
+            return
+
+        if req.output_format == "personalizado" and req.custom_format.strip():
+            fmt_desc = f"Formato personalizado pedido por el usuario: {req.custom_format.strip()}"
+        else:
+            fmt_desc = TASK_FORMAT_DESCRIPTIONS.get(req.output_format, TASK_FORMAT_DESCRIPTIONS["auto"])
+
+        word_rule = ""
+        if req.min_words and req.max_words:
+            lo, hi = min(req.min_words, req.max_words), max(req.min_words, req.max_words)
+            word_rule = f"\nEXTENSIÓN OBLIGATORIA: Entre {lo} y {hi} palabras."
+        elif req.min_words:
+            word_rule = f"\nEXTENSIÓN OBLIGATORIA: Mínimo {req.min_words} palabras."
+        elif req.max_words:
+            word_rule = f"\nEXTENSIÓN OBLIGATORIA: Máximo {req.max_words} palabras."
+
+        example_rule = (
+            "\nARCHIVO DE EJEMPLO: Imita fielmente la estructura, el tono, el nivel y la forma de presentar las respuestas del archivo de ejemplo adjunto (sin copiar su contenido literal si es de otro tema)."
+            if (req.example_files and req.follow_example)
+            else ""
+        )
+
+        human_rule = (
+            "\nESTILO HUMANO ANTI-DETECCIÓN: Escribe como un estudiante o persona real. Alterna frases muy cortas (3-6 palabras) con frases largas y explicadas (20-30 palabras). Cero clichés de IA ('cabe destacar', 'en conclusión', 'fundamental', 'crucial', 'panorama', 'entramado', 'potenciar', 'en el vertiginoso mundo actual', 'asimismo', 'no obstante', 'guiones largos —')."
+            if req.humanize_output
+            else ""
+        )
+
+        analysis_ctx = (
+            f"\nRESUMEN PREVIO DETECTADO DE LO QUE HAY QUE HACER:\n{req.analysis_summary.strip()}\n"
+            if req.analysis_summary.strip()
+            else ""
+        )
+
+        sys_prompt = f"""Eres un estudiante brillante y redactor humano realizando una tarea completa en español a partir de los archivos proporcionados.
+
+FORMATO DE ENTREGA OBLIGATORIO:
+{fmt_desc}{word_rule}{example_rule}{human_rule}{analysis_ctx}
+
+Responde directamente con el trabajo o respuestas terminadas y listas para entregar, cumpliendo TODOS los puntos que pide el enunciado. Sin saludos ni frases como 'Aquí tienes la tarea'."""
+
+        parts = _build_task_parts(
+            req.files,
+            req.example_files,
+            req.extra_text,
+            "Realiza ahora la tarea completa siguiendo el formato indicado.",
+        )
+
+        url = f"{GEMINI_API_BASE}/models/{model}:streamGenerateContent?alt=sse"
+        payload = {
+            "systemInstruction": {"parts": [{"text": sys_prompt}]},
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"temperature": 0.85 if req.humanize_output else 0.5, "topP": 0.95},
+        }
+        headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+
+        yield _sse("meta", {"model": model})
+        raw_out = ""
+        timeout = httpx.Timeout(connect=10.0, read=120.0, write=30.0, pool=10.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            try:
+                async with client.stream("POST", url, json=payload, headers=headers) as resp:
+                    if resp.status_code != 200:
+                        body = await resp.aread()
+                        yield _sse("error", {"error": f"Error Gemini ({resp.status_code}): {body.decode('utf-8', 'replace')}"})
+                        return
+                    async for raw_line in resp.aiter_lines():
+                        line = raw_line.strip()
+                        if not line.startswith("data:"):
+                            continue
+                        dstr = line[5:].strip()
+                        if not dstr or dstr == "[DONE]":
+                            continue
+                        try:
+                            chunk = json.loads(dstr)
+                        except json.JSONDecodeError:
+                            continue
+                        for cand in chunk.get("candidates", []):
+                            for p in cand.get("content", {}).get("parts", []):
+                                txt = p.get("text", "")
+                                if txt:
+                                    raw_out += txt
+                                    yield _sse("token", {"token": txt})
+            except Exception as exc:
+                yield _sse("error", {"error": f"Error conectando con Gemini: {exc}"})
+                return
+
+        final_out = raw_out.strip()
+        if req.humanize_output:
+            # En formatos estructurados (preguntas/esquema/presentacion), limpiar clichés sin fusionar preguntas con respuestas;
+            # en ensayo o formato continuo, aplicar ruptura completa de simetría.
+            is_continuous = req.output_format in {"ensayo", "auto"}
+            final_out = postprocess_text(
+                final_out,
+                imperfection_level=1,
+                break_symmetry=is_continuous,
+                remove_robotic_words=True,
+                professor_requirements=req.extra_text,
+                target_ai_pct=10,
+                seed=random.randint(1, 999999),
+            )
+
+        yield _sse("done", {
+            "final_text": final_out,
+            "after": analyze_ai_signals(final_out),
+            "model": model,
+        })
+
+    return StreamingResponse(
+        _stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 if __name__ == "__main__":
