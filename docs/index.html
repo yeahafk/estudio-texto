@@ -1,0 +1,1611 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estudio de texto</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .switch-track {
+      position: relative;
+      width: 38px;
+      height: 22px;
+      border-radius: 9999px;
+      background-color: #d4d4d8;
+      transition: background-color 0.2s ease;
+      flex-shrink: 0;
+    }
+    .switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background-color: #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+      transition: transform 0.2s ease;
+    }
+    input:checked + .switch-track {
+      background-color: #18181b;
+    }
+    input:checked + .switch-track .switch-thumb {
+      transform: translateX(16px);
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: #e4e4e7;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #18181b;
+      cursor: pointer;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#f3f4f6] text-zinc-900 antialiased selection:bg-zinc-900 selection:text-white">
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200">
+    <div class="bg-zinc-900 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg">
+      <span id="toastText">Copiado</span>
+    </div>
+  </div>
+
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+
+    <!-- Navegación principal minimalista -->
+    <nav class="flex items-center justify-between gap-4 flex-wrap">
+      <div class="inline-flex p-1 rounded-2xl bg-zinc-200/75 backdrop-blur-xs">
+        <button type="button" data-main-tab="rewrite" class="main-tab-btn px-5 py-2 rounded-xl text-sm font-medium bg-white text-zinc-950 shadow-xs transition">
+          Reescribir texto
+        </button>
+        <button type="button" data-main-tab="slides" class="main-tab-btn px-5 py-2 rounded-xl text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
+          Presentaciones
+        </button>
+      </div>
+      <div class="flex items-center gap-3">
+        <button id="btnStaticConfig" type="button" class="hidden text-xs font-medium px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100 transition">
+          Configurar conexión
+        </button>
+        <div id="globalStatus" class="text-xs font-medium text-zinc-500">Listo</div>
+      </div>
+    </nav>
+
+    <!-- Panel opcional solo para GitHub Pages / modo estático sin servidor Python -->
+    <section id="staticSetupBox" class="hidden bg-white rounded-2xl border border-amber-200 shadow-xs p-5 space-y-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div>
+          <div class="text-sm font-semibold text-zinc-900">Modo web estática (GitHub Pages)</div>
+          <p class="text-xs text-zinc-500 mt-0.5">
+            Conecta tu servidor gratuito (Render / Hugging Face) o introduce tu clave de API (se guarda solo en tu navegador, nunca en GitHub).
+          </p>
+        </div>
+        <button id="btnSaveStaticConfig" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-950 hover:bg-zinc-800 text-white transition">
+          Guardar en este navegador
+        </button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="space-y-1">
+          <label for="remoteBackendInput" class="block text-xs font-medium text-zinc-700">URL del servidor Python (opcional, recomendado)</label>
+          <input id="remoteBackendInput" type="url" placeholder="https://tu-app.onrender.com" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-3 py-2 text-sm text-zinc-900 focus:bg-white focus:outline-none focus:border-zinc-500" />
+        </div>
+        <div class="space-y-1">
+          <label for="browserApiKeyInput" class="block text-xs font-medium text-zinc-700">O tu clave directa (solo local en tu navegador)</label>
+          <input id="browserApiKeyInput" type="password" placeholder="Pega tu clave si no usas servidor propio" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-3 py-2 text-sm text-zinc-900 focus:bg-white focus:outline-none focus:border-zinc-500" />
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 1: REESCRIBIR TEXTO                                         -->
+    <!-- =================================================================== -->
+    <div id="tab-rewrite" class="space-y-5">
+
+      <!-- Panel de controles -->
+      <section class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 sm:p-6 space-y-5">
+
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="space-y-2">
+            <div class="text-xs font-medium text-zinc-500">Estilo del texto</div>
+            <div id="tonePills" class="inline-flex flex-wrap gap-1 p-1 bg-zinc-100 rounded-xl">
+              <button type="button" data-tone="estudiante" class="tone-pill px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
+                Trabajo de clase
+              </button>
+              <button type="button" data-tone="casual" class="tone-pill px-3.5 py-1.5 rounded-lg text-sm font-medium bg-white text-zinc-950 shadow-xs transition">
+                Natural y cercano
+              </button>
+              <button type="button" data-tone="ensayo" class="tone-pill px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
+                Ensayo personal
+              </button>
+              <button type="button" data-tone="personalizado" class="tone-pill px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
+                Personalizado
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button id="btnRehumanize" type="button" class="hidden px-4 py-2.5 rounded-xl text-sm font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-800 transition">
+              Probar otra versión
+            </button>
+            <button id="btnHumanize" type="button" class="px-6 py-2.5 rounded-xl text-sm font-semibold bg-zinc-950 hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-wait text-white shadow-xs transition">
+              <span id="btnHumanizeText">Reescribir texto</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tono personalizado -->
+        <div id="customToneBox" class="hidden bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-1.5">
+          <label for="customToneInput" class="block text-xs font-medium text-zinc-700">
+            Describe cómo quieres que suene el texto
+          </label>
+          <input
+            id="customToneInput"
+            type="text"
+            placeholder="Ej: Como un alumno de bachillerato explicándolo claro, directo y sin frases rebuscadas..."
+            class="w-full bg-white border border-zinc-200 rounded-lg px-3.5 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-500"
+          />
+        </div>
+
+        <!-- Requisitos del profesor + Mínimo y Máximo de palabras -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-8 space-y-1.5">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <label for="profReqInput" class="text-xs font-medium text-zinc-700">
+                Lo que pide el profesor (opcional)
+              </label>
+              <span class="text-xs text-zinc-400">Apartados, ejemplos o palabras obligatorias</span>
+            </div>
+            <textarea
+              id="profReqInput"
+              rows="2"
+              placeholder="Ej: Incluir un ejemplo práctico, explicar ventajas y riesgos y mantener la palabra privacidad..."
+              class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 resize-y focus:bg-white focus:outline-none focus:border-zinc-500 transition"
+            ></textarea>
+          </div>
+
+          <div class="lg:col-span-4 space-y-1.5">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="text-xs font-medium text-zinc-700">Extensión (opcional)</span>
+              <span class="text-xs text-zinc-400">Palabras</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 bg-zinc-50/80 border border-zinc-200 rounded-xl p-2.5">
+              <div>
+                <label for="minWordsInput" class="block text-[11px] text-zinc-500 mb-1">Mínimo</label>
+                <input id="minWordsInput" type="number" min="10" max="50000" placeholder="Ej: 150" class="w-full bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-500" />
+              </div>
+              <div>
+                <label for="maxWordsInput" class="block text-[11px] text-zinc-500 mb-1">Máximo</label>
+                <input id="maxWordsInput" type="number" min="10" max="50000" placeholder="Ej: 350" class="w-full bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-500" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Controles inferiores -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-4 border-t border-zinc-100">
+          <!-- % IA buscado -->
+          <div class="bg-zinc-50/80 border border-zinc-200/70 rounded-xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="targetAiSlider" class="text-xs font-medium text-zinc-700">
+                Porcentaje de IA buscado (aprox.)
+              </label>
+              <span id="targetAiBadge" class="text-xs font-semibold tabular-nums px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                ~10%
+              </span>
+            </div>
+            <input id="targetAiSlider" type="range" min="5" max="55" step="5" value="10" class="w-full cursor-pointer" />
+            <div class="flex justify-between gap-1">
+              <button type="button" data-target="5" class="target-chip flex-1 py-1 rounded-lg text-[11px] font-medium bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100 transition">5%</button>
+              <button type="button" data-target="10" class="target-chip flex-1 py-1 rounded-lg text-[11px] font-medium bg-zinc-900 border border-zinc-900 text-white transition">10%</button>
+              <button type="button" data-target="20" class="target-chip flex-1 py-1 rounded-lg text-[11px] font-medium bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100 transition">20%</button>
+              <button type="button" data-target="35" class="target-chip flex-1 py-1 rounded-lg text-[11px] font-medium bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100 transition">35%</button>
+              <button type="button" data-target="50" class="target-chip flex-1 py-1 rounded-lg text-[11px] font-medium bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100 transition">50%</button>
+            </div>
+            <p id="targetAiDesc" class="text-xs text-zinc-500">
+              Reescritura muy natural; busca quedar por debajo del 15% aproximado.
+            </p>
+          </div>
+
+          <!-- Toque espontáneo -->
+          <div class="bg-zinc-50/80 border border-zinc-200/70 rounded-xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="impSlider" class="text-xs font-medium text-zinc-700">
+                Toque espontáneo
+              </label>
+              <span id="impBadge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-zinc-200/80 text-zinc-800">
+                1 · Natural
+              </span>
+            </div>
+            <input id="impSlider" type="range" min="0" max="3" step="1" value="1" class="w-full cursor-pointer" />
+            <div class="flex justify-between text-[11px] text-zinc-400">
+              <span>Impecable</span>
+              <span>Natural</span>
+              <span>Despistado</span>
+              <span>Rápido</span>
+            </div>
+            <p id="impDesc" class="text-xs text-zinc-500">
+              Quita algunas comas antes de "pero" o "y", y cambia puntos y coma por puntos o comas normales.
+            </p>
+          </div>
+
+          <!-- Switches modernos -->
+          <div class="bg-zinc-50/80 border border-zinc-200/70 rounded-xl p-4 flex flex-col justify-center gap-3">
+            <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+              <span class="text-sm text-zinc-700">Alternar frases cortas y largas</span>
+              <input id="chkSymmetry" type="checkbox" checked class="sr-only" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+            <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+              <span class="text-sm text-zinc-700">Quitar muletillas repetitivas</span>
+              <input id="chkRobotic" type="checkbox" checked class="sr-only" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+            <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+              <span class="text-sm text-zinc-700">Priorizar velocidad de respuesta</span>
+              <input id="chkFast" type="checkbox" class="sr-only" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Progreso -->
+        <div id="progressWrap" class="hidden space-y-1.5 pt-1">
+          <div class="flex items-center justify-between text-xs text-zinc-500">
+            <span id="progressLabel">Reescribiendo...</span>
+            <span id="progressPct" class="font-mono tabular-nums">0%</span>
+          </div>
+          <div class="w-full h-1.5 bg-zinc-100 rounded-full overflow-hidden">
+            <div id="progressBar" class="h-full bg-zinc-900 transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Editores -->
+      <main class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="flex flex-col bg-white rounded-2xl border border-zinc-200/80 shadow-xs overflow-hidden focus-within:border-zinc-400 transition">
+          <div class="flex items-center justify-between px-4 py-3 bg-zinc-50/60 border-b border-zinc-100 gap-2 flex-wrap">
+            <span class="text-sm font-medium text-zinc-800">Tu texto</span>
+            <div class="flex items-center gap-1.5">
+              <span id="inCounter" class="text-xs tabular-nums text-zinc-400 mr-1">0 palabras · 0 caracteres</span>
+              <button id="btnSample" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">Ejemplo</button>
+              <button id="btnClear" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">Limpiar</button>
+              <button id="btnPaste" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">Pegar</button>
+            </div>
+          </div>
+          <textarea
+            id="inputText"
+            rows="15"
+            placeholder="Pega aquí el texto que quieres reescribir..."
+            class="w-full flex-1 min-h-[370px] p-4 bg-white text-zinc-900 placeholder-zinc-400 text-[15px] leading-relaxed resize-y focus:outline-none"
+          ></textarea>
+          <div class="px-4 py-2.5 bg-zinc-50/50 border-t border-zinc-100 flex items-center justify-between text-xs text-zinc-500">
+            <span id="clichesSummary">Frases repetitivas: —</span>
+            <span id="statusMsg">Listo</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col bg-white rounded-2xl border border-zinc-200/80 shadow-xs overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-3 bg-zinc-50/60 border-b border-zinc-100 gap-2 flex-wrap">
+            <span class="text-sm font-medium text-zinc-800">Resultado</span>
+            <div class="flex items-center gap-1.5">
+              <span id="outCounter" class="text-xs tabular-nums text-zinc-400 mr-1">0 palabras · 0 caracteres</span>
+              <button id="btnDiff" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">Ver cambios</button>
+              <button id="btnCopy" type="button" class="px-3 py-1 rounded-lg text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white transition">Copiar</button>
+            </div>
+          </div>
+          <textarea
+            id="outputText"
+            rows="15"
+            readonly
+            placeholder="Aquí irá saliendo la nueva versión..."
+            class="w-full flex-1 min-h-[370px] p-4 bg-white text-zinc-900 placeholder-zinc-400 text-[15px] leading-relaxed resize-y focus:outline-none"
+          ></textarea>
+          <div id="diffView" class="hidden flex-1 min-h-[370px] max-h-[540px] overflow-y-auto p-4 text-[15px] leading-relaxed whitespace-pre-wrap text-zinc-800 bg-white"></div>
+          <div class="px-4 py-2.5 bg-zinc-50/50 border-t border-zinc-100 flex items-center justify-between text-xs text-zinc-500">
+            <span id="elapsedInfo">Atajo: Ctrl + Enter</span>
+            <span id="diffLegend" class="hidden text-emerald-700">Fondo verde = texto reescrito</span>
+          </div>
+        </div>
+      </main>
+
+      <!-- Semicírculos abajo del todo -->
+      <section class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 flex items-center justify-between gap-5">
+          <div class="space-y-1.5 min-w-0">
+            <div class="text-xs font-medium uppercase tracking-wider text-zinc-400">Texto original</div>
+            <div id="verdictBefore" class="text-base font-semibold text-zinc-900">Pega un texto para medirlo</div>
+            <div id="rhythmBefore" class="text-xs text-zinc-500">Sin analizar todavía</div>
+          </div>
+          <div class="relative w-40 h-24 shrink-0 flex flex-col items-center justify-end">
+            <svg class="w-40 h-24 overflow-visible" viewBox="0 0 180 100">
+              <path d="M 20 88 A 70 70 0 0 1 160 88" fill="none" stroke="#e4e4e7" stroke-width="12" stroke-linecap="round" />
+              <path id="arcBefore" d="M 20 88 A 70 70 0 0 1 160 88" fill="none" stroke="#a1a1aa" stroke-width="12" stroke-linecap="round" stroke-dasharray="219.91" stroke-dashoffset="219.91" class="transition-all duration-700 ease-out" />
+            </svg>
+            <div class="absolute bottom-1 inset-x-0 text-center">
+              <div id="pctBefore" class="text-2xl font-bold tabular-nums text-zinc-800 leading-none">—</div>
+              <div class="text-[11px] text-zinc-400 mt-1">estimado IA</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 flex items-center justify-between gap-5">
+          <div class="space-y-1.5 min-w-0">
+            <div class="text-xs font-medium uppercase tracking-wider text-zinc-400">Texto reescrito</div>
+            <div id="verdictAfter" class="text-base font-semibold text-zinc-900">Esperando resultado</div>
+            <div id="rhythmAfter" class="text-xs text-zinc-500">Aparecerá al terminar</div>
+          </div>
+          <div class="relative w-40 h-24 shrink-0 flex flex-col items-center justify-end">
+            <svg class="w-40 h-24 overflow-visible" viewBox="0 0 180 100">
+              <path d="M 20 88 A 70 70 0 0 1 160 88" fill="none" stroke="#e4e4e7" stroke-width="12" stroke-linecap="round" />
+              <path id="arcAfter" d="M 20 88 A 70 70 0 0 1 160 88" fill="none" stroke="#a1a1aa" stroke-width="12" stroke-linecap="round" stroke-dasharray="219.91" stroke-dashoffset="219.91" class="transition-all duration-700 ease-out" />
+            </svg>
+            <div class="absolute bottom-1 inset-x-0 text-center">
+              <div id="pctAfter" class="text-2xl font-bold tabular-nums text-zinc-800 leading-none">—</div>
+              <div class="text-[11px] text-zinc-400 mt-1">estimado IA</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 2: PRESENTACIONES PARA CANVA (BARRA COMPLETA)               -->
+    <!-- =================================================================== -->
+    <div id="tab-slides" class="hidden space-y-5">
+
+      <section class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 sm:p-6 space-y-5">
+
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="space-y-2">
+            <div class="text-xs font-medium text-zinc-500">Tipo de presentación</div>
+            <div id="stdPills" class="inline-flex flex-wrap gap-1 p-1 bg-zinc-100 rounded-xl">
+              <button type="button" data-std="estandar" class="std-pill px-3.5 py-1.5 rounded-lg text-sm font-medium bg-white text-zinc-950 shadow-xs transition">
+                Estándar (Canva)
+              </button>
+              <button type="button" data-std="oral" class="std-pill px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
+                Texto oral (en párrafos)
+              </button>
+              <button type="button" data-std="proyecto" class="std-pill px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
+                Proyecto / Propuesta
+              </button>
+              <button type="button" data-std="personalizado" class="std-pill px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
+                Personalizado
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button id="btnPresSample" type="button" class="px-3.5 py-2.5 rounded-xl text-sm font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-800 transition">
+              Cargar ejemplo
+            </button>
+            <button id="btnGenPres" type="button" class="px-6 py-2.5 rounded-xl text-sm font-semibold bg-zinc-950 hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-wait text-white shadow-xs transition">
+              <span id="btnGenPresText">Crear texto para Canva</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="customStdBox" class="hidden bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-1.5">
+          <label for="customStdInput" class="block text-xs font-medium text-zinc-700">
+            Describe cómo quieres la estructura de tu presentación
+          </label>
+          <input
+            id="customStdInput"
+            type="text"
+            placeholder="Ej: Muy visual, con frases cortas de impacto y un ejemplo práctico en la penúltima página..."
+            class="w-full bg-white border border-zinc-200 rounded-lg px-3.5 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-500"
+          />
+        </div>
+
+        <!-- Tema, Páginas, Palabras por página, Público -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-5 space-y-1.5">
+            <label for="presTopic" class="block text-xs font-medium text-zinc-700">Tema de la presentación</label>
+            <input
+              id="presTopic"
+              type="text"
+              placeholder="Ej: La Revolución Industrial y sus consecuencias"
+              class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500 transition"
+            />
+          </div>
+
+          <div id="presPagesWrap" class="lg:col-span-3 space-y-1.5">
+            <label for="presPages" class="block text-xs font-medium text-zinc-700">Número de páginas</label>
+            <div class="flex items-center gap-2">
+              <input
+                id="presPages"
+                type="number"
+                min="2"
+                max="30"
+                value="8"
+                class="w-18 bg-zinc-50/80 border border-zinc-200 rounded-xl px-3 py-2 text-sm font-semibold tabular-nums text-zinc-900 focus:bg-white focus:outline-none focus:border-zinc-500"
+              />
+              <div class="flex gap-1 flex-1">
+                <button type="button" data-pages="5" class="page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">5</button>
+                <button type="button" data-pages="8" class="page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-900 text-white transition">8</button>
+                <button type="button" data-pages="10" class="page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">10</button>
+                <button type="button" data-pages="12" class="page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">12</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-4 space-y-1.5">
+            <div class="flex items-baseline justify-between gap-2">
+              <span id="presWordsLabel" class="text-xs font-medium text-zinc-700">Palabras por página (opcional)</span>
+              <span id="presWordsHint" class="text-[11px] text-zinc-400">Para que encaje en Canva</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="presMinWords" type="number" min="5" max="10000" placeholder="Mín (ej: 15)" class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3 py-2 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500" />
+              <input id="presMaxWords" type="number" min="5" max="10000" placeholder="Máx (ej: 40)" class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3 py-2 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-4 space-y-1.5">
+            <label for="presAudience" class="block text-xs font-medium text-zinc-700">Curso, asignatura o público (opcional)</label>
+            <input
+              id="presAudience"
+              type="text"
+              placeholder="Ej: 4º ESO Historia / Exposición de 5 min"
+              class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500 transition"
+            />
+          </div>
+
+          <div class="lg:col-span-8 space-y-1.5">
+            <label for="presReq" class="block text-xs font-medium text-zinc-700">
+              Todo lo que necesitas incluir (rúbrica, apartados, apuntes o datos)
+            </label>
+            <textarea
+              id="presReq"
+              rows="2"
+              placeholder="Ej: Incluir causas económicas, máquina de vapor, ferrocarril, condiciones obreras y conclusión actual."
+              class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 resize-y focus:bg-white focus:outline-none focus:border-zinc-500 transition"
+            ></textarea>
+          </div>
+        </div>
+
+        <!-- Opciones Canva -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-zinc-100">
+          <label id="presNotesSwitchWrap" class="flex items-center justify-between gap-3 bg-zinc-50/80 border border-zinc-200/70 rounded-xl px-4 py-3 cursor-pointer select-none">
+            <div>
+              <span class="text-sm text-zinc-700 block">Qué decir por diapositiva</span>
+              <span class="text-[11px] text-zinc-400">Opcional (guion hablado)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="presNotesState" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-zinc-200 text-zinc-600">OFF</span>
+              <input id="chkPresNotes" type="checkbox" class="sr-only" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </div>
+          </label>
+          <label id="presDesignSwitchWrap" class="flex items-center justify-between gap-3 bg-zinc-50/80 border border-zinc-200/70 rounded-xl px-4 py-3 cursor-pointer select-none">
+            <span class="text-sm text-zinc-700">Sugerir diseño e imagen Canva</span>
+            <input id="chkPresDesign" type="checkbox" checked class="sr-only" />
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+          </label>
+          <label class="flex items-center justify-between gap-3 bg-zinc-50/80 border border-zinc-200/70 rounded-xl px-4 py-3 cursor-pointer select-none">
+            <span class="text-sm text-zinc-700">Texto humanizado (sin clichés)</span>
+            <input id="chkPresHuman" type="checkbox" checked class="sr-only" />
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+          </label>
+        </div>
+
+        <!-- Progreso presentación -->
+        <div id="presProgressWrap" class="hidden space-y-1.5 pt-1">
+          <div class="flex items-center justify-between text-xs text-zinc-500">
+            <span id="presProgressLabel">Preparando páginas...</span>
+            <span id="presProgressPct" class="font-mono tabular-nums">0%</span>
+          </div>
+          <div class="w-full h-1.5 bg-zinc-100 rounded-full overflow-hidden">
+            <div id="presProgressBar" class="h-full bg-zinc-900 transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Barra de acciones de salida de presentación -->
+      <div id="presToolbar" class="hidden flex items-center justify-between gap-3 flex-wrap">
+        <div id="presCountInfo" class="text-sm font-medium text-zinc-700">0 páginas generadas</div>
+        <div class="flex items-center gap-2">
+          <button id="btnCopyAllSlides" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-200 shadow-xs transition">
+            Copiar toda la presentación
+          </button>
+          <button id="btnDownloadSlides" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white shadow-xs transition">
+            Descargar (.txt)
+          </button>
+        </div>
+      </div>
+
+      <!-- Tarjetas de páginas para Canva: UNA SOLA BARRA ANCHA POR PÁGINA -->
+      <div id="slidesContainer" class="space-y-4">
+        <div class="bg-white rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-400">
+          Escribe el tema, elige el número de páginas y pulsa "Crear texto para Canva" para obtener cada diapositiva en formato completo de arriba abajo.
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    // Detección de servidor Python vs modo estático (GitHub Pages)
+    let backendBase = '';
+    let directApiKey = localStorage.getItem('est_api_key') || '';
+    let remoteUrl = (localStorage.getItem('est_remote_url') || '').replace(/\/+$/, '');
+    let staticMode = false;
+
+    async function checkBackendAvailability() {
+      const tryBase = remoteUrl || '';
+      try {
+        const res = await fetch(`${tryBase}/api/status`, { method: 'GET' });
+        if (res.ok) {
+          backendBase = tryBase;
+          staticMode = false;
+          return;
+        }
+      } catch {}
+      // No hay servidor Python local/remoto activo -> activar modo GitHub Pages
+      staticMode = true;
+      $('btnStaticConfig').classList.remove('hidden');
+      $('remoteBackendInput').value = remoteUrl;
+      if (!directApiKey && !remoteUrl) {
+        $('staticSetupBox').classList.remove('hidden');
+      }
+    }
+    checkBackendAvailability();
+
+    $('btnStaticConfig').addEventListener('click', () => {
+      $('staticSetupBox').classList.toggle('hidden');
+    });
+
+    $('btnSaveStaticConfig').addEventListener('click', async () => {
+      remoteUrl = $('remoteBackendInput').value.trim().replace(/\/+$/, '');
+      const keyVal = $('browserApiKeyInput').value.trim();
+      if (remoteUrl) localStorage.setItem('est_remote_url', remoteUrl);
+      else localStorage.removeItem('est_remote_url');
+      if (keyVal) {
+        directApiKey = keyVal;
+        localStorage.setItem('est_api_key', keyVal);
+      }
+      await checkBackendAvailability();
+      $('staticSetupBox').classList.add('hidden');
+      showToast('Configuración guardada en este navegador');
+    });
+
+    // Helper para streaming directo en modo GitHub Pages (si no hay backend Python)
+    async function* streamDirectGemini(systemPrompt, userPrompt, temperature = 0.9) {
+      if (!directApiKey) {
+        $('staticSetupBox').classList.remove('hidden');
+        throw new Error('Configura tu servidor o tu clave arriba para usarlo en modo web estática.');
+      }
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse';
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': directApiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: { temperature, topP: 0.95 },
+        }),
+      });
+      if (!res.ok) throw new Error(`Error API (${res.status})`);
+      const reader = res.body.getReader();
+      const dec = new TextDecoder('utf-8');
+      let buf = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop();
+        for (const raw of lines) {
+          const line = raw.trim();
+          if (!line.startsWith('data:')) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr || jsonStr === '[DONE]') continue;
+          try {
+            const obj = JSON.parse(jsonStr);
+            const parts = obj.candidates?.[0]?.content?.parts || [];
+            for (const p of parts) {
+              if (p.text) yield p.text;
+            }
+          } catch {}
+        }
+      }
+    }
+
+    function countWords(text) {
+      const m = text.trim().match(/[a-záéíóúñü0-9]+/gi);
+      return m ? m.length : 0;
+    }
+
+    function clientAnalyzeAI(text) {
+      const clean = text.trim();
+      if (!clean) return { ai_probability: 0, burstiness_cv: 0, mean_sentence_length: 0, cliches_found: [], verdict: 'Sin texto' };
+      const words = clean.toLowerCase().match(/[a-záéíóúñü0-9]+/g) || [];
+      const wc = Math.max(1, words.length);
+      const sents = clean.split(/[.!?]+/).map((s) => s.trim()).filter((s) => countWords(s) >= 2);
+      let mean = wc, cv = 0;
+      if (sents.length >= 2) {
+        const lens = sents.map(countWords);
+        mean = lens.reduce((a, b) => a + b, 0) / lens.length;
+        const variance = lens.reduce((a, b) => a + (b - mean) ** 2, 0) / lens.length;
+        cv = mean > 0 ? Math.sqrt(variance) / mean : 0;
+      }
+      const banned = ['en el vertiginoso mundo actual', 'cabe destacar', 'es fundamental', 'fundamental', 'en conclusión', 'en última instancia', 'en resumen', 'por otro lado', 'asimismo', 'no obstante', 'innovación disruptiva', 'punto de inflexión', 'crucial', 'profundo', 'fascinante', 'panorama', 'subrayar', 'entramado', 'potenciar', 'impacto', 'herramienta', 'entorno'];
+      const lower = clean.toLowerCase();
+      const cliches = banned.filter((c) => lower.includes(c));
+      const em = (clean.match(/—/g) || []).length;
+      const density = ((cliches.length * 6.5 + em * 3.5) / wc) * 100;
+      const flagScore = 100 * (1 - Math.exp(-density / 8.5));
+      let prob;
+      if (sents.length >= 3) {
+        const rScore = cv >= 0.65 ? 5 : cv >= 0.55 ? 16 : cv >= 0.45 ? 38 : cv >= 0.35 ? 68 : 90;
+        prob = Math.min(100, Math.round(flagScore * 0.58 + rScore * 0.42));
+      } else {
+        prob = Math.min(100, Math.round(flagScore));
+      }
+      const verdict = prob >= 50 ? 'Probable IA' : prob >= 25 ? 'Mixto / Sospechoso' : 'Muy humano';
+      return { ai_probability: prob, burstiness_cv: Number(cv.toFixed(2)), mean_sentence_length: Number(mean.toFixed(1)), cliches_found: cliches, verdict };
+    }
+
+    // -----------------------------------------------------------------------
+    // Navegación por pestañas
+    // -----------------------------------------------------------------------
+    document.querySelectorAll('.main-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.mainTab;
+        document.querySelectorAll('.main-tab-btn').forEach((b) => {
+          b.className = 'main-tab-btn px-5 py-2 rounded-xl text-sm font-medium text-zinc-600 hover:text-zinc-900 transition';
+        });
+        btn.className = 'main-tab-btn px-5 py-2 rounded-xl text-sm font-medium bg-white text-zinc-950 shadow-xs transition';
+
+        $('tab-rewrite').classList.toggle('hidden', target !== 'rewrite');
+        $('tab-slides').classList.toggle('hidden', target !== 'slides');
+      });
+    });
+
+    function showToast(msg) {
+      $('toastText').textContent = msg;
+      const t = $('toast');
+      t.classList.remove('opacity-0', 'translate-y-2');
+      t.classList.add('opacity-100', 'translate-y-0');
+      setTimeout(() => {
+        t.classList.add('opacity-0', 'translate-y-2');
+        t.classList.remove('opacity-100', 'translate-y-0');
+      }, 2100);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // -----------------------------------------------------------------------
+    // PESTAÑA 1: REESCRIBIR TEXTO
+    // -----------------------------------------------------------------------
+    const inputEl = $('inputText');
+    const outputEl = $('outputText');
+    const diffView = $('diffView');
+    const ARC_LENGTH = Math.PI * 70;
+    let selectedTone = 'casual';
+    let diffActive = false;
+    let currentAbort = null;
+
+    const IMPERFECTION_INFO = {
+      0: { label: '0 · Impecable', desc: 'Ortografía y puntuación cuidadas al detalle, sin despistes.' },
+      1: { label: '1 · Natural', desc: 'Quita algunas comas antes de "pero" o "y", y cambia puntos y coma por puntos o comas normales.' },
+      2: { label: '2 · Con despistes', desc: 'Añade 1 o 2 despistes leves cada 150 palabras, como olvidar una tilde en palabras comunes (mas, aun, esta).' },
+      3: { label: '3 · Escrito rápido', desc: 'Mete algún fallo de teclado puntual, una minúscula tras punto o quita algún signo de apertura.' },
+    };
+
+    function updateCounter(el, target) {
+      const v = el.value;
+      const chars = v.length;
+      const words = v.trim() ? v.trim().split(/\s+/).length : 0;
+      target.textContent = `${words.toLocaleString()} palabras · ${chars.toLocaleString()} caracteres`;
+    }
+
+    inputEl.addEventListener('input', () => {
+      updateCounter(inputEl, $('inCounter'));
+      if (diffActive) renderDiff();
+    });
+
+    document.querySelectorAll('.tone-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedTone = btn.dataset.tone;
+        document.querySelectorAll('.tone-pill').forEach((b) => {
+          b.className = 'tone-pill px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition';
+        });
+        btn.className = 'tone-pill px-3.5 py-1.5 rounded-lg text-sm font-medium bg-white text-zinc-950 shadow-xs transition';
+
+        if (selectedTone === 'personalizado') {
+          $('customToneBox').classList.remove('hidden');
+          $('customToneInput').focus();
+        } else {
+          $('customToneBox').classList.add('hidden');
+        }
+      });
+    });
+
+    function syncTargetAiUI(val) {
+      const pct = parseInt(val, 10);
+      $('targetAiSlider').value = pct;
+      const badge = $('targetAiBadge');
+      badge.textContent = `~${pct}%`;
+      if (pct <= 15) {
+        badge.className = 'text-xs font-semibold tabular-nums px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        $('targetAiDesc').textContent = 'Reescritura muy natural; busca quedar por debajo del 15% aproximado.';
+      } else if (pct <= 35) {
+        badge.className = 'text-xs font-semibold tabular-nums px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+        $('targetAiDesc').textContent = 'Equilibrio medio: natural pero algo más ordenado y formal (~20% a 35% aprox.).';
+      } else {
+        badge.className = 'text-xs font-semibold tabular-nums px-2.5 py-0.5 rounded-full bg-zinc-200 text-zinc-800';
+        $('targetAiDesc').textContent = 'Retoque ligero: mantiene estructura más uniforme (~40% a 55% aprox.).';
+      }
+
+      document.querySelectorAll('.target-chip').forEach((c) => {
+        const active = parseInt(c.dataset.target, 10) === pct;
+        c.className = active
+          ? 'target-chip flex-1 py-1 rounded-lg text-[11px] font-medium bg-zinc-900 border border-zinc-900 text-white transition'
+          : 'target-chip flex-1 py-1 rounded-lg text-[11px] font-medium bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100 transition';
+      });
+    }
+
+    $('targetAiSlider').addEventListener('input', (e) => syncTargetAiUI(e.target.value));
+    document.querySelectorAll('.target-chip').forEach((chip) => {
+      chip.addEventListener('click', () => syncTargetAiUI(chip.dataset.target));
+    });
+
+    $('impSlider').addEventListener('input', (e) => {
+      const info = IMPERFECTION_INFO[e.target.value];
+      $('impBadge').textContent = info.label;
+      $('impDesc').textContent = info.desc;
+    });
+
+    function updateSemicircle(arcId, pctId, verdictId, rhythmId, data) {
+      if (!data) return;
+      const p = Math.max(0, Math.min(100, data.ai_probability ?? 0));
+      const cv = data.burstiness_cv ?? 0;
+
+      const strokeColor = p < 25 ? '#16a34a' : p <= 50 ? '#d97706' : '#dc2626';
+      const textCls = p < 25 ? 'text-emerald-700' : p <= 50 ? 'text-amber-600' : 'text-rose-600';
+
+      const arc = $(arcId);
+      arc.style.stroke = strokeColor;
+      arc.style.strokeDashoffset = ARC_LENGTH * (1 - p / 100);
+
+      const pctEl = $(pctId);
+      pctEl.textContent = `${p}%`;
+      pctEl.className = `text-2xl font-bold tabular-nums leading-none ${textCls}`;
+
+      $(verdictId).textContent = data.verdict;
+      $(rhythmId).textContent = cv >= 0.65
+        ? `Ritmo muy variado (${data.mean_sentence_length} pal/frase)`
+        : cv >= 0.45
+        ? `Ritmo intermedio (${data.mean_sentence_length} pal/frase)`
+        : `Frases muy uniformes (${data.mean_sentence_length} pal/frase)`;
+    }
+
+    function renderDiff() {
+      const orig = inputEl.value.trim();
+      const hum = outputEl.value.trim();
+      if (!hum) {
+        diffView.innerHTML = '<span class="text-zinc-400">Reescribe primero un texto para ver las diferencias.</span>';
+        return;
+      }
+      const a = orig.split(/(\s+)/);
+      const b = hum.split(/(\s+)/);
+
+      const useSentences = a.length * b.length > 450000;
+      const tokA = useSentences ? orig.split(/(?<=[.!?])\s+/) : a;
+      const tokB = useSentences ? hum.split(/(?<=[.!?])\s+/) : b;
+
+      const m = tokA.length, n = tokB.length;
+      const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+      for (let i = m - 1; i >= 0; i--) {
+        for (let j = n - 1; j >= 0; j--) {
+          if (tokA[i].toLowerCase() === tokB[j].toLowerCase()) dp[i][j] = dp[i + 1][j + 1] + 1;
+          else dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
+        }
+      }
+
+      let html = '';
+      let i = 0, j = 0;
+      while (j < n) {
+        if (i < m && tokA[i].toLowerCase() === tokB[j].toLowerCase()) {
+          html += escapeHtml(tokB[j]) + (useSentences ? ' ' : '');
+          i++; j++;
+        } else if (i < m && dp[i + 1][j] >= dp[i][j + 1]) {
+          i++;
+        } else {
+          const piece = tokB[j];
+          if (piece.trim()) {
+            html += `<span class="bg-emerald-100 text-emerald-950 rounded px-0.5">${escapeHtml(piece)}</span>` + (useSentences ? ' ' : '');
+          } else {
+            html += escapeHtml(piece);
+          }
+          j++;
+        }
+      }
+      diffView.innerHTML = html;
+    }
+
+    $('btnDiff').addEventListener('click', () => {
+      diffActive = !diffActive;
+      if (diffActive) {
+        renderDiff();
+        outputEl.classList.add('hidden');
+        diffView.classList.remove('hidden');
+        $('diffLegend').classList.remove('hidden');
+        $('btnDiff').className = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-100 text-emerald-900 border border-emerald-300 transition';
+      } else {
+        diffView.classList.add('hidden');
+        outputEl.classList.remove('hidden');
+        $('diffLegend').classList.add('hidden');
+        $('btnDiff').className = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition';
+      }
+    });
+
+    function parseOptionalInt(id) {
+      const v = $(id).value.trim();
+      if (!v) return null;
+      const n = parseInt(v, 10);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    async function runHumanize(customSeed = null) {
+      const text = inputEl.value;
+      if (!text.trim()) return;
+
+      if (currentAbort) currentAbort.abort();
+      currentAbort = new AbortController();
+      if (diffActive) $('btnDiff').click();
+
+      const minWords = parseOptionalInt('minWordsInput');
+      const maxWords = parseOptionalInt('maxWordsInput');
+
+      const btn = $('btnHumanize');
+      const progressWrap = $('progressWrap');
+      const progressBar = $('progressBar');
+      const progressPct = $('progressPct');
+      const progressLabel = $('progressLabel');
+
+      btn.disabled = true;
+      $('btnRehumanize').disabled = true;
+      $('btnHumanizeText').textContent = 'Reescribiendo...';
+      $('globalStatus').textContent = 'Reescribiendo...';
+      progressWrap.classList.remove('hidden');
+      progressBar.style.width = '12%';
+      progressPct.textContent = '12%';
+      progressLabel.textContent = 'Reescribiendo el texto...';
+      $('statusMsg').textContent = 'Trabajando...';
+
+      outputEl.value = '';
+      updateCounter(outputEl, $('outCounter'));
+      const t0 = performance.now();
+
+      try {
+        if (staticMode) {
+          const before = clientAnalyzeAI(text);
+          updateSemicircle('arcBefore', 'pctBefore', 'verdictBefore', 'rhythmBefore', before);
+          const lenRule = (minWords && maxWords) ? `Extensión obligatoria: entre ${minWords} y ${maxWords} palabras.`
+            : minWords ? `Extensión obligatoria: mínimo ${minWords} palabras.`
+            : maxWords ? `Extensión obligatoria: máximo ${maxWords} palabras.` : '';
+          const prof = $('profReqInput').value.trim();
+          const sys = `Eres un editor humano experto en español. Tono: ${selectedTone === 'personalizado' ? $('customToneInput').value : selectedTone}. ${prof ? 'Requisitos del profesor: ' + prof : ''} ${lenRule} Alterna frases muy cortas (3-6 palabras) con frases largas (20-30 palabras). Prohibido usar clichés de IA ni guiones largos (—). Devuelve solo el texto reescrito.`;
+          for await (const tok of streamDirectGemini(sys, `Reescribe este texto:\n\n${text}`, 0.92)) {
+            outputEl.value += tok;
+            outputEl.scrollTop = outputEl.scrollHeight;
+            updateCounter(outputEl, $('outCounter'));
+          }
+          const after = clientAnalyzeAI(outputEl.value);
+          updateSemicircle('arcAfter', 'pctAfter', 'verdictAfter', 'rhythmAfter', after);
+          progressBar.style.width = '100%';
+          progressPct.textContent = '100%';
+          const sec = ((performance.now() - t0) / 1000).toFixed(2);
+          $('elapsedInfo').textContent = `Hecho en ${sec} s`;
+          $('statusMsg').textContent = 'Terminado';
+          $('globalStatus').textContent = `Hecho en ${sec} s`;
+          $('btnRehumanize').classList.remove('hidden');
+          return;
+        }
+
+        const res = await fetch(`${backendBase}/api/humanize`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: currentAbort.signal,
+          body: JSON.stringify({
+            text,
+            tone: selectedTone,
+            custom_tone: $('customToneInput').value,
+            professor_requirements: $('profReqInput').value,
+            target_ai_pct: parseInt($('targetAiSlider').value, 10),
+            min_words: minWords,
+            max_words: maxWords,
+            imperfection_level: parseInt($('impSlider').value, 10),
+            break_symmetry: $('chkSymmetry').checked,
+            remove_robotic_words: $('chkRobotic').checked,
+            ultra_fast: $('chkFast').checked,
+            seed: customSeed,
+          }),
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        let eventName = 'message';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+
+          for (const rawLine of lines) {
+            const line = rawLine.replace(/\r$/, '');
+            if (line.startsWith('event:')) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              const jsonStr = line.slice(5).trim();
+              if (!jsonStr) continue;
+              const payload = JSON.parse(jsonStr);
+
+              if (eventName === 'meta') {
+                updateSemicircle('arcBefore', 'pctBefore', 'verdictBefore', 'rhythmBefore', payload.before);
+                const cliches = (payload.before && payload.before.cliches_found) || [];
+                $('clichesSummary').textContent = cliches.length
+                  ? `Frases repetitivas (${cliches.length}): ${cliches.slice(0, 4).join(', ')}`
+                  : 'Frases repetitivas: ninguna';
+              } else if (eventName === 'token') {
+                outputEl.value += payload.token;
+                outputEl.scrollTop = outputEl.scrollHeight;
+                updateCounter(outputEl, $('outCounter'));
+              } else if (eventName === 'progress') {
+                const pct = Math.max(15, Math.round((payload.done / payload.total) * 90));
+                progressBar.style.width = `${pct}%`;
+                progressPct.textContent = `${pct}%`;
+              } else if (eventName === 'done') {
+                outputEl.value = payload.final_text;
+                updateCounter(outputEl, $('outCounter'));
+                updateSemicircle('arcAfter', 'pctAfter', 'verdictAfter', 'rhythmAfter', payload.after);
+                progressBar.style.width = '100%';
+                progressPct.textContent = '100%';
+                progressLabel.textContent = 'Listo';
+                const sec = ((performance.now() - t0) / 1000).toFixed(2);
+                $('elapsedInfo').textContent = `Hecho en ${sec} s`;
+                $('statusMsg').textContent = 'Terminado';
+                $('globalStatus').textContent = `Hecho en ${sec} s`;
+                $('btnRehumanize').classList.remove('hidden');
+              } else if (eventName === 'error') {
+                throw new Error(payload.error || 'Error al procesar');
+              }
+            }
+          }
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          $('statusMsg').textContent = `Error: ${err.message}`;
+          $('globalStatus').textContent = 'Error';
+        }
+      } finally {
+        btn.disabled = false;
+        $('btnRehumanize').disabled = false;
+        $('btnHumanizeText').textContent = 'Reescribir texto';
+        setTimeout(() => progressWrap.classList.add('hidden'), 1100);
+      }
+    }
+
+    $('btnHumanize').addEventListener('click', () => runHumanize());
+    $('btnRehumanize').addEventListener('click', () => runHumanize(Math.floor(Math.random() * 999999)));
+    inputEl.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        runHumanize();
+      }
+    });
+
+    async function analyzeInputText(txt) {
+      if (staticMode) {
+        updateSemicircle('arcBefore', 'pctBefore', 'verdictBefore', 'rhythmBefore', clientAnalyzeAI(txt));
+        return;
+      }
+      const res = await fetch(`${backendBase}/api/detect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: txt }),
+      });
+      const data = await res.json();
+      updateSemicircle('arcBefore', 'pctBefore', 'verdictBefore', 'rhythmBefore', data);
+      const cliches = data.cliches_found || [];
+      $('clichesSummary').textContent = cliches.length
+        ? `Frases repetitivas (${cliches.length}): ${cliches.slice(0, 4).join(', ')}`
+        : 'Frases repetitivas: ninguna';
+    }
+
+    $('btnPaste').addEventListener('click', async () => {
+      try {
+        const txt = await navigator.clipboard.readText();
+        if (txt) {
+          inputEl.value = txt;
+          updateCounter(inputEl, $('inCounter'));
+          await analyzeInputText(txt);
+          showToast('Texto pegado');
+        }
+      } catch {
+        inputEl.focus();
+        showToast('Usa Ctrl+V para pegar');
+      }
+    });
+
+    $('btnCopy').addEventListener('click', async () => {
+      if (!outputEl.value) return;
+      await navigator.clipboard.writeText(outputEl.value);
+      showToast('Texto copiado');
+    });
+
+    $('btnClear').addEventListener('click', () => {
+      inputEl.value = '';
+      outputEl.value = '';
+      $('customToneInput').value = '';
+      $('profReqInput').value = '';
+      $('minWordsInput').value = '';
+      $('maxWordsInput').value = '';
+      if (diffActive) $('btnDiff').click();
+      updateCounter(inputEl, $('inCounter'));
+      updateCounter(outputEl, $('outCounter'));
+      ['arcBefore', 'arcAfter'].forEach((id) => {
+        $(id).style.stroke = '#a1a1aa';
+        $(id).style.strokeDashoffset = ARC_LENGTH;
+      });
+      ['pctBefore', 'pctAfter'].forEach((id) => {
+        $(id).textContent = '—';
+        $(id).className = 'text-2xl font-bold tabular-nums text-zinc-800 leading-none';
+      });
+      $('verdictBefore').textContent = 'Pega un texto para medirlo';
+      $('verdictAfter').textContent = 'Esperando resultado';
+      $('rhythmBefore').textContent = 'Sin analizar todavía';
+      $('rhythmAfter').textContent = 'Aparecerá al terminar';
+      $('clichesSummary').textContent = 'Frases repetitivas: —';
+      $('statusMsg').textContent = 'Listo';
+      $('globalStatus').textContent = 'Listo';
+      $('elapsedInfo').textContent = 'Atajo: Ctrl + Enter';
+      $('btnRehumanize').classList.add('hidden');
+    });
+
+    $('btnSample').addEventListener('click', async () => {
+      inputEl.value = `En el vertiginoso mundo actual, la inteligencia artificial representa un punto de inflexión fascinante que está transformando profundamente el panorama laboral. Cabe destacar que esta herramienta no solo optimiza tareas repetitivas, sino que también permite potenciar la creatividad humana en el entorno digital.
+
+Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debido a su impacto social. No obstante, las empresas que logren adaptarse serán testigo de un crecimiento robusto y sostenido. En conclusión, abrazar estas innovaciones resulta crucial para garantizar el éxito en última instancia.`;
+      updateCounter(inputEl, $('inCounter'));
+      await analyzeInputText(inputEl.value);
+    });
+
+    // -----------------------------------------------------------------------
+    // PESTAÑA 2: PRESENTACIONES PARA CANVA (BARRA COMPLETA, TÍTULO Y LUEGO TEXTO)
+    // -----------------------------------------------------------------------
+    let selectedStandard = 'estandar';
+    let lastSlides = [];
+    let lastOralText = '';
+    let slideImagesCache = {};
+    let presAbort = null;
+
+    function syncNotesSwitchBadge() {
+      const on = $('chkPresNotes').checked;
+      const badge = $('presNotesState');
+      badge.textContent = on ? 'ON' : 'OFF';
+      badge.className = on
+        ? 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-zinc-900 text-white'
+        : 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-zinc-200 text-zinc-600';
+    }
+    $('chkPresNotes').addEventListener('change', syncNotesSwitchBadge);
+    syncNotesSwitchBadge();
+
+    document.querySelectorAll('.std-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedStandard = btn.dataset.std;
+        document.querySelectorAll('.std-pill').forEach((b) => {
+          b.className = 'std-pill px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition';
+        });
+        btn.className = 'std-pill px-3.5 py-1.5 rounded-lg text-sm font-medium bg-white text-zinc-950 shadow-xs transition';
+        $('customStdBox').classList.toggle('hidden', selectedStandard !== 'personalizado');
+        if (selectedStandard === 'personalizado') $('customStdInput').focus();
+
+        const isOral = selectedStandard === 'oral';
+        $('presPagesWrap').classList.toggle('hidden', isOral);
+        $('presNotesSwitchWrap').classList.toggle('hidden', isOral);
+        $('presDesignSwitchWrap').classList.toggle('hidden', isOral);
+        $('presWordsLabel').textContent = isOral ? 'Extensión del texto oral (palabras)' : 'Palabras por página (opcional)';
+        $('presWordsHint').textContent = isOral ? 'Total del discurso en párrafos' : 'Para que encaje en Canva';
+        $('presMinWords').placeholder = isOral ? 'Mín (ej: 250)' : 'Mín (ej: 15)';
+        $('presMaxWords').placeholder = isOral ? 'Máx (ej: 450)' : 'Máx (ej: 40)';
+        $('btnGenPresText').textContent = isOral ? 'Crear texto oral' : 'Crear texto para Canva';
+      });
+    });
+
+    function renderOralResult(text, afterMetrics = null) {
+      lastOralText = text;
+      lastSlides = [];
+      const wc = countWords(text);
+      const metricsBadge = afterMetrics
+        ? `<span class="text-xs font-medium px-2.5 py-1 rounded-full ${afterMetrics.ai_probability < 25 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${afterMetrics.ai_probability}% IA · CV ${afterMetrics.burstiness_cv}</span>`
+        : '';
+
+      $('presToolbar').classList.remove('hidden');
+      $('presCountInfo').textContent = `Texto oral en párrafos · ${wc} palabras`;
+      $('slidesContainer').innerHTML = `
+        <article class="w-full bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-zinc-100">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-zinc-900 text-white">Texto oral</span>
+              <span class="text-xs tabular-nums text-zinc-500">${wc} palabras</span>
+              ${metricsBadge}
+            </div>
+            <button type="button" id="btnCopyOral" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white transition">
+              Copiar texto
+            </button>
+          </div>
+          <div class="text-[15px] text-zinc-800 whitespace-pre-line leading-relaxed">${escapeHtml(text)}</div>
+        </article>
+      `;
+      const cp = $('btnCopyOral');
+      if (cp) {
+        cp.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(lastOralText);
+          showToast('Texto oral copiado');
+        });
+      }
+    }
+
+    function syncPageChips(val) {
+      const n = Math.max(2, Math.min(30, parseInt(val || '8', 10)));
+      $('presPages').value = n;
+      document.querySelectorAll('.page-chip').forEach((c) => {
+        const active = parseInt(c.dataset.pages, 10) === n;
+        c.className = active
+          ? 'page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-900 text-white transition'
+          : 'page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition';
+      });
+    }
+    $('presPages').addEventListener('input', (e) => syncPageChips(e.target.value));
+    document.querySelectorAll('.page-chip').forEach((chip) => {
+      chip.addEventListener('click', () => syncPageChips(chip.dataset.pages));
+    });
+
+    function renderSlides(slides) {
+      const container = $('slidesContainer');
+      if (!slides || !slides.length) return;
+      lastSlides = slides;
+
+      $('presToolbar').classList.remove('hidden');
+      $('presCountInfo').textContent = `${slides.length} página${slides.length === 1 ? '' : 's'} lista${slides.length === 1 ? '' : 's'} para Canva`;
+
+      // Toda una barra (100% ancho), título arriba y texto debajo
+      container.innerHTML = slides.map((s, idx) => {
+        const wc = countWords(s.canva_text || '');
+        return `
+          <article class="w-full bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-zinc-100">
+              <div class="flex items-center gap-2.5">
+                <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-zinc-900 text-white">
+                  Página ${s.page}
+                </span>
+                <span class="text-xs tabular-nums text-zinc-500">${wc} palabras en pantalla</span>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button type="button" data-gen-img="${idx}" class="gen-slide-img px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-300 transition">
+                  Generar imagen
+                </button>
+                <button type="button" data-copy-title="${idx}" class="copy-slide-title px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">
+                  Copiar título
+                </button>
+                <button type="button" data-copy-text="${idx}" class="copy-slide-onlytext px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">
+                  Copiar texto
+                </button>
+                <button type="button" data-copy-slide="${idx}" class="copy-slide-body px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white transition">
+                  Copiar página
+                </button>
+              </div>
+            </div>
+
+            <!-- Título y subtítulo primero -->
+            <div class="space-y-1">
+              <h3 class="text-xl font-semibold text-zinc-950 leading-snug">${escapeHtml(s.title)}</h3>
+              ${s.subtitle ? `<p class="text-sm text-zinc-500">${escapeHtml(s.subtitle)}</p>` : ''}
+            </div>
+
+            <!-- Texto para pegar en Canva justo debajo -->
+            <div class="bg-zinc-50 border border-zinc-200/80 rounded-xl p-4 text-[15px] text-zinc-800 whitespace-pre-line leading-relaxed">
+              ${escapeHtml(s.canva_text || '')}
+            </div>
+
+            ${s.speaker_notes ? `
+              <div class="space-y-1.5 pt-1">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-medium text-zinc-500">Qué decir hablando</span>
+                  <button type="button" data-copy-notes="${idx}" class="copy-slide-notes text-xs font-medium text-zinc-600 hover:text-zinc-900 underline">Copiar guion</button>
+                </div>
+                <p class="text-sm text-zinc-600 leading-relaxed bg-zinc-50/50 rounded-xl p-3.5 border border-zinc-100">${escapeHtml(s.speaker_notes)}</p>
+              </div>
+            ` : ''}
+
+            <!-- Imagen generada para esta diapositiva -->
+            <div id="slideImgWrap-${idx}" class="${slideImagesCache[s.page] ? '' : 'hidden'} space-y-2 pt-1">
+              ${slideImagesCache[s.page] ? `
+                <div class="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100">
+                  <img src="${slideImagesCache[s.page].image_data_url}" alt="${escapeHtml(s.title)}" class="w-full max-h-[360px] object-contain bg-white" />
+                </div>
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <span class="text-[11px] text-zinc-400 truncate max-w-xl">${escapeHtml(slideImagesCache[s.page].prompt || '')}</span>
+                  <div class="flex items-center gap-2">
+                    <a href="${slideImagesCache[s.page].image_data_url}" download="pagina_${s.page}.${(slideImagesCache[s.page].mime || '').includes('svg') ? 'svg' : (slideImagesCache[s.page].mime || '').includes('jpeg') ? 'jpg' : 'png'}" class="px-3 py-1 rounded-lg text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-white transition">
+                      Descargar imagen
+                    </a>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+
+            ${s.canva_design ? `
+              <div class="pt-3 border-t border-zinc-100 text-xs text-zinc-500">
+                <span class="font-medium text-zinc-700">Diseño en Canva:</span> ${escapeHtml(s.canva_design)}
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('');
+
+      container.querySelectorAll('.gen-slide-img').forEach((b) => {
+        b.addEventListener('click', () => generateImageForSlide(parseInt(b.dataset.genImg, 10), b));
+      });
+
+      container.querySelectorAll('.copy-slide-title').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const s = lastSlides[parseInt(b.dataset.copyTitle, 10)];
+          await navigator.clipboard.writeText(s.title);
+          showToast('Título copiado');
+        });
+      });
+
+      container.querySelectorAll('.copy-slide-onlytext').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const s = lastSlides[parseInt(b.dataset.copyText, 10)];
+          await navigator.clipboard.writeText(s.canva_text);
+          showToast(`Texto de la página ${s.page} copiado`);
+        });
+      });
+
+      container.querySelectorAll('.copy-slide-body').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const s = lastSlides[parseInt(b.dataset.copySlide, 10)];
+          const txt = [s.title, s.subtitle, s.canva_text].filter(Boolean).join('\n\n');
+          await navigator.clipboard.writeText(txt);
+          showToast(`Página ${s.page} copiada`);
+        });
+      });
+
+      container.querySelectorAll('.copy-slide-notes').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const s = lastSlides[parseInt(b.dataset.copyNotes, 10)];
+          await navigator.clipboard.writeText(s.speaker_notes);
+          showToast(`Guion página ${s.page} copiado`);
+        });
+      });
+    }
+
+    async function generateImageForSlide(idx, btn) {
+      const s = lastSlides[idx];
+      if (!s) return;
+      const topic = $('presTopic').value.trim() || s.title;
+      const wrap = $(`slideImgWrap-${idx}`);
+
+      btn.disabled = true;
+      btn.textContent = 'Generando imagen...';
+      if (wrap) {
+        wrap.classList.remove('hidden');
+        wrap.innerHTML = '<div class="rounded-xl border border-zinc-200 bg-zinc-50 p-6 text-center text-xs text-zinc-500">Creando imagen sobre el tema de esta diapositiva...</div>';
+      }
+
+      try {
+        let data;
+        if (staticMode) {
+          // Generar prompt visual con Gemini y crear imagen 16:9
+          let visualPrompt = `Editorial clean illustration of ${topic}, ${s.title}, no text`;
+          if (directApiKey) {
+            for await (const tok of streamDirectGemini(
+              'Output ONLY a 15-25 word English visual prompt for a clean modern 16:9 presentation slide image with NO text inside.',
+              `Topic: ${topic}\nSlide: ${s.title}\n${s.canva_text}`,
+              0.7
+            )) {
+              if (visualPrompt.startsWith('Editorial clean')) visualPrompt = '';
+              visualPrompt += tok;
+            }
+          }
+          const seed = Math.floor(Math.random() * 999999);
+          const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(visualPrompt.trim())}?width=1024&height=576&nologo=true&seed=${seed}`;
+          data = { image_data_url: url, prompt: visualPrompt.trim() };
+        } else {
+          const res = await fetch(`${backendBase}/api/slide_image`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              topic,
+              title: s.title,
+              canva_text: s.canva_text,
+              canva_design: s.canva_design,
+            }),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          data = await res.json();
+        }
+
+        slideImagesCache[s.page] = data;
+        const imgExt = (data.mime || '').includes('svg') ? 'svg' : (data.mime || '').includes('jpeg') ? 'jpg' : 'png';
+        if (wrap) {
+          wrap.classList.remove('hidden');
+          wrap.innerHTML = `
+            <div class="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100">
+              <img src="${data.image_data_url}" alt="${escapeHtml(s.title)}" class="w-full max-h-[360px] object-contain bg-white" />
+            </div>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-[11px] text-zinc-400 truncate max-w-xl">${escapeHtml(data.prompt || '')}</span>
+              <a href="${data.image_data_url}" download="pagina_${s.page}.${imgExt}" class="px-3 py-1 rounded-lg text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-white transition">
+                Descargar imagen
+              </a>
+            </div>
+          `;
+        }
+        btn.textContent = 'Regenerar imagen';
+      } catch (err) {
+        if (wrap) {
+          wrap.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">No se pudo generar la imagen: ${escapeHtml(err.message)}</div>`;
+        }
+        btn.textContent = 'Reintentar imagen';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function parsePartialSlides(rawText) {
+      const parts = rawText.split(/===\s*PAGINA\s+(\d+)\s*===/i);
+      const out = [];
+      for (let i = 1; i < parts.length - 1; i += 2) {
+        const page = parseInt(parts[i], 10);
+        const body = parts[i + 1].trim();
+        if (!body) continue;
+        const titleM = body.match(/^(?:[-*]\s+)?\*{0,2}T[IÍ]TULO\*{0,2}:\s*(.+)$/im);
+        const subM = body.match(/^(?:[-*]\s+)?\*{0,2}SUBT[IÍ]TULO\*{0,2}:\s*(.*)$/im);
+        const canvaM = body.match(/^(?:[-*]\s+)?\*{0,2}TEXTO_CANVA\*{0,2}:\s*\n?([\s\S]*?)(?=\n(?:[-*]\s+)?\*{0,2}(?:GUI[OÓ]N|DISE[NÑ]O[_ ]CANVA)\*{0,2}:|$)/im);
+        const guionM = body.match(/^(?:[-*]\s+)?\*{0,2}GUI[OÓ]N\*{0,2}:\s*([\s\S]*?)(?=\n(?:[-*]\s+)?\*{0,2}DISE[NÑ]O[_ ]CANVA\*{0,2}:|$)/im);
+        const disenoM = body.match(/^(?:[-*]\s+)?\*{0,2}DISE[NÑ]O[_ ]CANVA\*{0,2}:\s*(.+)$/im);
+        out.push({
+          page,
+          title: titleM ? titleM[1].trim() : `Página ${page}`,
+          subtitle: subM && !/^\(vacío\)|vacío|-$/i.test(subM[1].trim()) ? subM[1].trim() : '',
+          canva_text: canvaM ? canvaM[1].trim() : body,
+          speaker_notes: guionM && !/^\(omitir\)|omitir$/i.test(guionM[1].trim()) ? guionM[1].trim() : '',
+          canva_design: disenoM && !/^\(omitir\)|omitir$/i.test(disenoM[1].trim()) ? disenoM[1].trim() : '',
+        });
+      }
+      return out;
+    }
+
+    async function runGeneratePresentation() {
+      const topic = $('presTopic').value.trim();
+      if (!topic) {
+        $('presTopic').focus();
+        showToast('Escribe primero el tema');
+        return;
+      }
+
+      if (presAbort) presAbort.abort();
+      presAbort = new AbortController();
+
+      const numPages = parseInt($('presPages').value || '8', 10);
+      const minW = parseOptionalInt('presMinWords');
+      const maxW = parseOptionalInt('presMaxWords');
+
+      const btn = $('btnGenPres');
+      const wrap = $('presProgressWrap');
+      const bar = $('presProgressBar');
+      const pctEl = $('presProgressPct');
+      const lbl = $('presProgressLabel');
+
+      btn.disabled = true;
+      $('btnGenPresText').textContent = 'Creando páginas...';
+      $('globalStatus').textContent = 'Generando presentación...';
+      wrap.classList.remove('hidden');
+      bar.style.width = '10%';
+      pctEl.textContent = '10%';
+      lbl.textContent = 'Estructurando diapositivas para Canva...';
+      $('slidesContainer').innerHTML = '<div class="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">Escribiendo contenido...</div>';
+
+      slideImagesCache = {};
+      let rawBuffer = '';
+      const t0 = performance.now();
+
+      try {
+        if (staticMode) {
+          if (selectedStandard === 'oral') {
+            const wcRule = (minW && maxW) ? `Entre ${minW} y ${maxW} palabras.`
+              : minW ? `Mínimo ${minW} palabras.`
+              : maxW ? `Máximo ${maxW} palabras.` : 'Unos 3 a 5 párrafos (250-450 palabras).';
+            const sys = `Redacta una exposición oral en párrafos continuos y naturales (SIN diapositivas ni viñetas). ${wcRule} Alterna frases muy cortas (3-6 palabras) con frases largas (20-30 palabras). Cero clichés de IA ni guiones largos.`;
+            const usr = `Tema: ${topic}. Público: ${$('presAudience').value}. Requisitos: ${$('presReq').value}.`;
+            for await (const tok of streamDirectGemini(sys, usr, 0.9)) {
+              rawBuffer += tok;
+              renderOralResult(rawBuffer);
+            }
+            renderOralResult(rawBuffer, clientAnalyzeAI(rawBuffer));
+          } else {
+            const wordConstraint = (minW && maxW) ? `Entre ${minW} y ${maxW} palabras en TEXTO_CANVA por página.`
+              : minW ? `Mínimo ${minW} palabras en TEXTO_CANVA por página.`
+              : maxW ? `Máximo ${maxW} palabras en TEXTO_CANVA por página.`
+              : 'Texto breve (15-40 palabras en TEXTO_CANVA por página).';
+            const sys = `Eres diseñador de presentaciones en Canva. Crea exactamente ${numPages} bloques con etiquetas ===PAGINA X===, TITULO:, SUBTITULO:, TEXTO_CANVA:, ${$('chkPresNotes').checked ? 'GUION:,' : ''} ${$('chkPresDesign').checked ? 'DISENO_CANVA:' : ''}. ${wordConstraint} Tono natural sin clichés de IA.`;
+            const usr = `Tema: ${topic}. Público: ${$('presAudience').value}. Requisitos: ${$('presReq').value}.`;
+            for await (const tok of streamDirectGemini(sys, usr, 0.8)) {
+              rawBuffer += tok;
+              const partial = parsePartialSlides(rawBuffer);
+              if (partial.length) renderSlides(partial);
+            }
+            const finalSlides = parsePartialSlides(rawBuffer);
+            if (finalSlides.length) renderSlides(finalSlides);
+          }
+          bar.style.width = '100%';
+          pctEl.textContent = '100%';
+          const sec = ((performance.now() - t0) / 1000).toFixed(1);
+          lbl.textContent = `Completado en ${sec} s`;
+          $('globalStatus').textContent = `Listo en ${sec} s`;
+          return;
+        }
+
+        const res = await fetch(`${backendBase}/api/presentation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: presAbort.signal,
+          body: JSON.stringify({
+            topic,
+            num_pages: numPages,
+            standard: selectedStandard,
+            custom_standard: $('customStdInput').value,
+            audience_level: $('presAudience').value,
+            requirements: $('presReq').value,
+            min_words_per_slide: minW,
+            max_words_per_slide: maxW,
+            include_notes: $('chkPresNotes').checked,
+            include_canva_tips: $('chkPresDesign').checked,
+            humanize_copy: $('chkPresHuman').checked,
+          }),
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        let eventName = 'message';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+
+          for (const rawLine of lines) {
+            const line = rawLine.replace(/\r$/, '');
+            if (line.startsWith('event:')) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              const jsonStr = line.slice(5).trim();
+              if (!jsonStr) continue;
+              const payload = JSON.parse(jsonStr);
+
+              if (eventName === 'token') {
+                rawBuffer += payload.token;
+                if (selectedStandard === 'oral') {
+                  renderOralResult(rawBuffer);
+                } else {
+                  const partial = parsePartialSlides(rawBuffer);
+                  if (partial.length) renderSlides(partial);
+                }
+              } else if (eventName === 'progress') {
+                const pct = Math.max(15, Math.round((payload.done / payload.total) * 95));
+                bar.style.width = `${pct}%`;
+                pctEl.textContent = `${pct}%`;
+                lbl.textContent = `${payload.done} de ${payload.total} páginas listas...`;
+                if (payload.slides_so_far && payload.slides_so_far.length) {
+                  renderSlides(payload.slides_so_far);
+                }
+              } else if (eventName === 'done') {
+                if (payload.mode === 'oral' || selectedStandard === 'oral') {
+                  renderOralResult(payload.oral_text || rawBuffer, payload.after);
+                } else if (payload.slides && payload.slides.length) {
+                  renderSlides(payload.slides);
+                }
+                bar.style.width = '100%';
+                pctEl.textContent = '100%';
+                const sec = ((performance.now() - t0) / 1000).toFixed(1);
+                lbl.textContent = `Completado en ${sec} s`;
+                $('globalStatus').textContent = `Listo en ${sec} s`;
+              } else if (eventName === 'error') {
+                throw new Error(payload.error || 'Error al generar presentación');
+              }
+            }
+          }
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          showToast(`Error: ${err.message}`);
+          $('globalStatus').textContent = 'Error';
+        }
+      } finally {
+        btn.disabled = false;
+        $('btnGenPresText').textContent = selectedStandard === 'oral' ? 'Crear texto oral' : 'Crear texto para Canva';
+        setTimeout(() => wrap.classList.add('hidden'), 1200);
+      }
+    }
+
+    $('btnGenPres').addEventListener('click', runGeneratePresentation);
+
+    $('btnPresSample').addEventListener('click', () => {
+      $('presTopic').value = 'La Revolución Industrial';
+      syncPageChips(6);
+      $('presMinWords').value = 18;
+      $('presMaxWords').value = 35;
+      $('presAudience').value = '4º ESO - Historia';
+      $('presReq').value = 'Incluir causas en Inglaterra, inventos clave (máquina de vapor y ferrocarril), condiciones de vida de los obreros y consecuencias actuales.';
+    });
+
+    function buildFullPresentationText() {
+      if (lastOralText && !lastSlides.length) {
+        return lastOralText;
+      }
+      return lastSlides.map((s) => {
+        const parts = [`PÁGINA ${s.page}: ${s.title}`];
+        if (s.subtitle) parts.push(`Subtítulo: ${s.subtitle}`);
+        if (s.canva_text) parts.push(`Texto para Canva:\n${s.canva_text}`);
+        if (s.speaker_notes) parts.push(`Qué decir hablando:\n${s.speaker_notes}`);
+        if (s.canva_design) parts.push(`Diseño Canva: ${s.canva_design}`);
+        return parts.join('\n');
+      }).join('\n\n----------------------------------------\n\n');
+    }
+
+    $('btnCopyAllSlides').addEventListener('click', async () => {
+      if (!lastSlides.length && !lastOralText) return;
+      await navigator.clipboard.writeText(buildFullPresentationText());
+      showToast('Copiado al portapapeles');
+    });
+
+    $('btnDownloadSlides').addEventListener('click', () => {
+      if (!lastSlides.length && !lastOralText) return;
+      const blob = new Blob([buildFullPresentationText()], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = lastOralText && !lastSlides.length ? 'texto_oral.txt' : 'presentacion_canva.txt';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
