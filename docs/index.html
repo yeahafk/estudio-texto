@@ -73,9 +73,6 @@
         <button type="button" data-main-tab="slides" class="main-tab-btn px-5 py-2 rounded-xl text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
           Presentaciones
         </button>
-        <button type="button" data-main-tab="tasks" class="main-tab-btn px-5 py-2 rounded-xl text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
-          Tareas
-        </button>
       </div>
       <div class="flex items-center gap-3">
         <button id="btnStaticConfig" type="button" class="hidden text-xs font-medium px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100 transition">
@@ -382,6 +379,9 @@
               <button type="button" data-std="proyecto" class="std-pill px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
                 Proyecto / Propuesta
               </button>
+              <button type="button" data-std="ejemplo_canva" class="std-pill px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
+                Seguir ejemplo de Canva
+              </button>
               <button type="button" data-std="personalizado" class="std-pill px-3.5 py-1.5 rounded-lg text-sm font-medium text-zinc-600 hover:text-zinc-900 transition">
                 Personalizado
               </button>
@@ -408,6 +408,74 @@
             placeholder="Ej: Muy visual, con frases cortas de impacto y un ejemplo práctico en la penúltima página..."
             class="w-full bg-white border border-zinc-200 rounded-lg px-3.5 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-500"
           />
+        </div>
+
+        <!-- Panel Seguir ejemplo de Canva -->
+        <div id="canvaExampleBox" class="hidden bg-zinc-50/90 border border-zinc-200 rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-900">Pon tu Canva aquí y lo analizamos</h3>
+              <p class="text-xs text-zinc-500">Sube tu presentación exportada de Canva (PDF, capturas o PPTX), o pega su enlace/texto. Analizaremos su diseño, estructura y estilo para imitarlo.</p>
+            </div>
+            <button id="btnClearCanvaExample" type="button" class="text-xs font-medium text-zinc-400 hover:text-zinc-700 transition">Limpiar Canva</button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-6 space-y-2">
+              <label id="canvaDropZone" for="canvaFilesInput" class="block cursor-pointer rounded-xl border border-dashed border-zinc-300 bg-white hover:bg-zinc-50 hover:border-zinc-400 p-4 text-center transition">
+                <div class="text-sm font-medium text-zinc-800">Arrastra aquí el PDF o capturas de tu Canva</div>
+                <div class="text-xs text-zinc-400 mt-1">PDF de Canva, PNG, JPG, PPTX o TXT</div>
+                <input id="canvaFilesInput" type="file" multiple accept=".pdf,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp" class="hidden" />
+              </label>
+              <div id="canvaFilesList" class="space-y-1.5 text-xs text-zinc-600"></div>
+            </div>
+
+            <div class="lg:col-span-6 space-y-2.5">
+              <div>
+                <label for="canvaUrlInput" class="block text-xs font-medium text-zinc-700 mb-1">Enlace público de Canva (opcional)</label>
+                <input id="canvaUrlInput" type="url" placeholder="https://www.canva.com/design/..."
+                  class="w-full bg-white border border-zinc-200 rounded-xl px-3.5 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-500" />
+              </div>
+              <div>
+                <label for="canvaPastedInput" class="block text-xs font-medium text-zinc-700 mb-1">O pega el texto / descripción de tu Canva (opcional)</label>
+                <textarea id="canvaPastedInput" rows="2" placeholder="Pega aquí diapositivas de ejemplo o describe los colores, tipografía y formato de tu Canva..."
+                  class="w-full bg-white border border-zinc-200 rounded-xl px-3.5 py-2 text-sm text-zinc-900 placeholder-zinc-400 resize-y focus:outline-none focus:border-zinc-500"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <span id="canvaAnalyzeStatus" class="text-xs text-zinc-500">Sube el archivo de tu Canva y pulsa "Analizar mi Canva".</span>
+            <button id="btnAnalyzeCanva" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-950 hover:bg-zinc-800 disabled:opacity-50 text-white shadow-xs transition">
+              Analizar mi Canva
+            </button>
+          </div>
+
+          <!-- Resultado del análisis del Canva -->
+          <div id="canvaAnalysisResult" class="hidden bg-white border border-zinc-200 rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider text-zinc-500">Análisis de tu Canva listo</span>
+              <div id="canvaMetaBadges" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+            </div>
+            <div id="canvaWarningBox" class="hidden rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800"></div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+              <div class="bg-zinc-50 border border-zinc-200/80 rounded-xl p-3 space-y-1">
+                <div class="font-semibold text-zinc-800">Estilo visual y diseño</div>
+                <p id="canvaVisualThemeText" class="text-zinc-600 leading-relaxed"></p>
+                <div class="font-semibold text-zinc-800 pt-1.5">Tono de texto</div>
+                <p id="canvaToneText" class="text-zinc-600 leading-relaxed"></p>
+              </div>
+              <div class="bg-zinc-50 border border-zinc-200/80 rounded-xl p-3 space-y-1">
+                <div class="font-semibold text-zinc-800">Estructura detectada por diapositiva</div>
+                <ul id="canvaStructureList" class="space-y-1 text-zinc-600"></ul>
+              </div>
+            </div>
+            <div class="space-y-1">
+              <label for="canvaStyleSummary" class="block text-xs font-medium text-zinc-700">Guía exacta que imitará el generador (editable)</label>
+              <textarea id="canvaStyleSummary" rows="3"
+                class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2 text-xs leading-relaxed text-zinc-800 focus:bg-white focus:outline-none focus:border-zinc-500"></textarea>
+            </div>
+          </div>
         </div>
 
         <!-- Tema, Páginas, Palabras por página, Público -->
@@ -532,195 +600,6 @@
       <div id="slidesContainer" class="space-y-4">
         <div class="bg-white rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-400">
           Escribe el tema, elige el número de páginas y pulsa "Crear texto para Canva" para obtener cada diapositiva en formato completo de arriba abajo.
-        </div>
-      </div>
-
-    </div>
-
-    <!-- ========================================================= -->
-    <!-- PESTAÑA 3: TAREAS (Subir PDF/apuntes, resumir y resolver) -->
-    <!-- ========================================================= -->
-    <div id="tab-tasks" class="hidden space-y-5">
-
-      <!-- Subida de archivos principales y PDFs de ejemplo -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-semibold text-zinc-900">1. Archivo de la tarea o enunciado</h2>
-              <p class="text-xs text-zinc-500">Sube PDF, Word (.docx), texto o imagen con lo que te piden hacer.</p>
-            </div>
-            <button id="btnClearTaskFiles" type="button" class="text-xs font-medium text-zinc-400 hover:text-zinc-700 transition">Vaciar</button>
-          </div>
-          <label id="taskDropZone" for="taskFilesInput" class="block cursor-pointer rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 hover:bg-zinc-100/80 hover:border-zinc-400 p-5 text-center transition">
-            <div class="text-sm font-medium text-zinc-800">Arrastra tus archivos aquí o pulsa para elegir</div>
-            <div class="text-xs text-zinc-400 mt-1">PDF, DOCX, TXT, MD, PNG, JPG</div>
-            <input id="taskFilesInput" type="file" multiple accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp" class="hidden" />
-          </label>
-          <div id="taskFilesList" class="space-y-1.5 text-xs text-zinc-600"></div>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-semibold text-zinc-900">2. PDF o archivo de ejemplo (opcional)</h2>
-              <p class="text-xs text-zinc-500">Sube una entrega modelo, rúbrica o ejemplo resuelto para imitar su estilo y estructura.</p>
-            </div>
-            <button id="btnClearExampleFiles" type="button" class="text-xs font-medium text-zinc-400 hover:text-zinc-700 transition">Vaciar</button>
-          </div>
-          <label id="exampleDropZone" for="exampleFilesInput" class="block cursor-pointer rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 hover:bg-zinc-100/80 hover:border-zinc-400 p-5 text-center transition">
-            <div class="text-sm font-medium text-zinc-800">Arrastra ejemplos aquí o pulsa para elegir</div>
-            <div class="text-xs text-zinc-400 mt-1">Opcional · PDF, DOCX, TXT, MD, PNG, JPG</div>
-            <input id="exampleFilesInput" type="file" multiple accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp" class="hidden" />
-          </label>
-          <div id="exampleFilesList" class="space-y-1.5 text-xs text-zinc-600"></div>
-        </div>
-      </div>
-
-      <!-- Indicaciones extra + botones principales -->
-      <div class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 space-y-4">
-        <div class="space-y-1.5">
-          <label for="taskExtraText" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Notas extra o texto pegado (opcional)
-          </label>
-          <textarea id="taskExtraText" rows="2"
-            placeholder="Añade aquí instrucciones del aula virtual, dudas concretas o pega directamente el enunciado si no tienes PDF..."
-            class="w-full rounded-xl bg-zinc-50/70 border border-zinc-200 px-3.5 py-2.5 text-sm leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-400 transition resize-y"></textarea>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <span id="taskStatusMsg" class="text-xs text-zinc-500">Sube un PDF o escribe el enunciado para empezar.</span>
-          <div class="flex flex-wrap items-center gap-2.5">
-            <button id="btnAnalyzeTask" type="button" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-900 transition">
-              Analizar lo que hay que hacer
-            </button>
-            <button id="btnAnalyzeAndSolve" type="button" class="px-5 py-2.5 rounded-xl text-sm font-medium bg-zinc-950 hover:bg-zinc-800 text-white shadow-xs transition">
-              Analizar y hacer todo
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Resumen detectado, checklist y selector de formato -->
-      <div id="taskAnalysisCard" class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="text-sm font-semibold text-zinc-900">Resumen de lo que te piden y formato detectado</h3>
-            <p class="text-xs text-zinc-500">Puedes revisar el resumen, ajustar las instrucciones y elegir en qué formato quieres la respuesta.</p>
-          </div>
-          <span id="taskDetectedBadge" class="text-xs font-medium px-3 py-1 rounded-full bg-zinc-100 text-zinc-600">Pendiente de analizar</span>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="space-y-1.5">
-            <label for="taskSummaryInput" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Resumen e instrucciones detectadas (editable)</label>
-            <textarea id="taskSummaryInput" rows="4"
-              placeholder="Aquí aparecerá el resumen claro de la tarea al analizar el PDF o enunciado..."
-              class="w-full rounded-xl bg-zinc-50/70 border border-zinc-200 px-3.5 py-2.5 text-sm leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-400 transition resize-y"></textarea>
-          </div>
-          <div class="space-y-3">
-            <div>
-              <div class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Pasos y requisitos detectados</div>
-              <ul id="taskChecklist" class="space-y-1.5 text-xs text-zinc-600 bg-zinc-50/70 border border-zinc-200 rounded-xl p-3 min-h-[76px]">
-                <li class="text-zinc-400">Pulsa "Analizar lo que hay que hacer" para extraer requisitos y preguntas del PDF.</li>
-              </ul>
-            </div>
-            <div id="taskExampleNotesBox" class="hidden text-xs text-zinc-600 bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2.5"></div>
-          </div>
-        </div>
-
-        <div id="taskQuestionsBox" class="hidden space-y-1.5">
-          <div class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Preguntas o apartados detectados</div>
-          <ul id="taskQuestionsList" class="space-y-1 text-xs text-zinc-700 bg-zinc-50/70 border border-zinc-200 rounded-xl p-3"></ul>
-        </div>
-
-        <!-- Selector de formato de salida -->
-        <div class="space-y-2 pt-2 border-t border-zinc-100">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Formato en el que quieres la respuesta</span>
-            <span class="text-xs text-zinc-400">Elige el que pidió el PDF u otro distinto</span>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" data-task-format="auto" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-950 text-white shadow-xs transition">Según el PDF (Auto)</button>
-            <button type="button" data-task-format="ensayo" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Redacción / Ensayo</button>
-            <button type="button" data-task-format="preguntas" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Preguntas y respuestas</button>
-            <button type="button" data-task-format="informe" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Informe por apartados</button>
-            <button type="button" data-task-format="esquema" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Resumen / Esquema</button>
-            <button type="button" data-task-format="presentacion" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Diapositivas</button>
-            <button type="button" data-task-format="personalizado" class="task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition">Personalizado</button>
-          </div>
-          <div id="taskCustomFormatRow" class="hidden pt-1">
-            <input id="taskCustomFormatInput" type="text"
-              placeholder="Describe el formato exacto: carta formal, guion de podcast, tabla comparativa, comentario de texto..."
-              class="w-full rounded-xl bg-zinc-50 border border-zinc-200 px-3.5 py-2 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900/10" />
-          </div>
-        </div>
-
-        <!-- Opciones de extensión, humanización, imitación de ejemplo y botón hacer -->
-        <div class="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-zinc-100">
-          <div class="flex flex-wrap items-center gap-4">
-            <div class="flex items-center gap-2 text-xs text-zinc-600">
-              <span>Mín palabras</span>
-              <input id="taskMinWords" type="number" min="0" max="5000" placeholder="Auto"
-                class="w-20 rounded-lg bg-zinc-50 border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900/10" />
-            </div>
-            <div class="flex items-center gap-2 text-xs text-zinc-600">
-              <span>Máx palabras</span>
-              <input id="taskMaxWords" type="number" min="0" max="6000" placeholder="Auto"
-                class="w-20 rounded-lg bg-zinc-50 border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900/10" />
-            </div>
-
-            <div class="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-zinc-50 border border-zinc-200">
-              <span class="text-xs font-medium text-zinc-700">Texto humanizado</span>
-              <button id="taskHumanizeToggle" type="button" role="switch" aria-checked="true" data-enabled="true"
-                class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-zinc-950 p-0.5 transition-colors focus:outline-none">
-                <span class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform translate-x-4"></span>
-              </button>
-              <span id="taskHumanizeState" class="text-[11px] font-semibold text-zinc-900 w-7">ON</span>
-            </div>
-
-            <div class="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-zinc-50 border border-zinc-200">
-              <span class="text-xs font-medium text-zinc-700">Imitar ejemplo</span>
-              <button id="taskExampleToggle" type="button" role="switch" aria-checked="true" data-enabled="true"
-                class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-zinc-950 p-0.5 transition-colors focus:outline-none">
-                <span class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform translate-x-4"></span>
-              </button>
-              <span id="taskExampleState" class="text-[11px] font-semibold text-zinc-900 w-7">ON</span>
-            </div>
-          </div>
-
-          <button id="btnSolveTask" type="button" class="px-5 py-2.5 rounded-xl text-sm font-medium bg-zinc-950 hover:bg-zinc-800 text-white shadow-xs transition">
-            Hacer la tarea
-          </button>
-        </div>
-      </div>
-
-      <!-- Resultado completo de la tarea -->
-      <div class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 flex flex-col gap-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2.5">
-            <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Tarea resuelta</span>
-            <span id="taskAiBadge" class="hidden text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">0% IA</span>
-          </div>
-          <span id="taskOutCounter" class="text-xs text-zinc-400">0 palabras</span>
-        </div>
-
-        <textarea id="taskOutputText" readonly rows="12"
-          placeholder="Aquí aparecerá tu tarea completada en el formato que hayas elegido..."
-          class="w-full rounded-xl bg-zinc-50/70 border border-zinc-200 p-4 text-[15px] leading-relaxed focus:outline-none resize-y"></textarea>
-
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <button id="btnSendTaskToRewrite" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">
-            Enviar a Reescribir texto
-          </button>
-          <div class="flex items-center gap-2">
-            <button id="btnCopyTask" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">
-              Copiar resultado
-            </button>
-            <button id="btnDownloadTask" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white shadow-xs transition">
-              Descargar (.txt)
-            </button>
-          </div>
         </div>
       </div>
 
@@ -868,7 +747,6 @@
 
         $('tab-rewrite').classList.toggle('hidden', target !== 'rewrite');
         $('tab-slides').classList.toggle('hidden', target !== 'slides');
-        $('tab-tasks').classList.toggle('hidden', target !== 'tasks');
       });
     });
 
@@ -1322,6 +1200,7 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
         });
         btn.className = 'std-pill px-3.5 py-1.5 rounded-lg text-sm font-medium bg-white text-zinc-950 shadow-xs transition';
         $('customStdBox').classList.toggle('hidden', selectedStandard !== 'personalizado');
+        $('canvaExampleBox').classList.toggle('hidden', selectedStandard !== 'ejemplo_canva');
         if (selectedStandard === 'personalizado') $('customStdInput').focus();
 
         const isOral = selectedStandard === 'oral';
@@ -1659,7 +1538,8 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
               : minW ? `Mínimo ${minW} palabras en TEXTO_CANVA por página.`
               : maxW ? `Máximo ${maxW} palabras en TEXTO_CANVA por página.`
               : 'Texto breve (15-40 palabras en TEXTO_CANVA por página).';
-            const sys = `Eres diseñador de presentaciones en Canva. Crea exactamente ${numPages} bloques con etiquetas ===PAGINA X===, TITULO:, SUBTITULO:, TEXTO_CANVA:, ${$('chkPresNotes').checked ? 'GUION:,' : ''} ${$('chkPresDesign').checked ? 'DISENO_CANVA:' : ''}. ${wordConstraint} Tono natural sin clichés de IA.`;
+            const canvaStyleHint = $('canvaStyleSummary').value.trim();
+            const sys = `Eres diseñador de presentaciones en Canva. Crea exactamente ${numPages} bloques con etiquetas ===PAGINA X===, TITULO:, SUBTITULO:, TEXTO_CANVA:, ${$('chkPresNotes').checked ? 'GUION:,' : ''} ${$('chkPresDesign').checked ? 'DISENO_CANVA:' : ''}. ${wordConstraint} ${canvaStyleHint ? `IMITA FIELMENTE ESTE CANVA DE EJEMPLO: ${canvaStyleHint}. ` : ''}Tono natural sin clichés de IA.`;
             const usr = `Tema: ${topic}. Público: ${$('presAudience').value}. Requisitos: ${$('presReq').value}.`;
             for await (const tok of streamDirectGemini(sys, usr, 0.8)) {
               rawBuffer += tok;
@@ -1677,6 +1557,14 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
           return;
         }
 
+        if (selectedStandard === 'ejemplo_canva' && !$('canvaStyleSummary').value.trim() && (canvaExampleFiles.length || $('canvaUrlInput').value.trim() || $('canvaPastedInput').value.trim())) {
+          await analyzeCanvaExample();
+        }
+
+        const canvaGuide = (selectedStandard === 'ejemplo_canva' || $('canvaStyleSummary').value.trim())
+          ? $('canvaStyleSummary').value.trim()
+          : '';
+
         const res = await fetch(`${backendBase}/api/presentation`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1688,6 +1576,8 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
             custom_standard: $('customStdInput').value,
             audience_level: $('presAudience').value,
             requirements: $('presReq').value,
+            canva_example_analysis: canvaGuide,
+            canva_example_files: selectedStandard === 'ejemplo_canva' ? canvaExampleFiles.slice(0, 6) : [],
             min_words_per_slide: minW,
             max_words_per_slide: maxW,
             include_notes: $('chkPresNotes').checked,
@@ -1811,37 +1701,21 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
     });
 
     // -----------------------------------------------------------------------
-    // PESTAÑA 3: TAREAS (PDF, ejemplo, detección de formato y resolución)
+    // ANALIZADOR DE CANVA DE EJEMPLO (PDF, capturas, PPTX, texto o enlace)
     // -----------------------------------------------------------------------
-    let taskFiles = [];
-    let exampleFiles = [];
-    let selectedTaskFormat = 'auto';
-    let detectedTaskFormat = '';
-    let taskHumanizeOn = true;
-    let taskExampleOn = true;
+    let canvaExampleFiles = [];
 
-    const TASK_FORMAT_LABELS = {
-      auto: 'Según el PDF (Auto)',
-      ensayo: 'Redacción / Ensayo',
-      preguntas: 'Preguntas y respuestas',
-      informe: 'Informe por apartados',
-      esquema: 'Resumen / Esquema',
-      presentacion: 'Diapositivas',
-      personalizado: 'Formato personalizado',
-    };
-
-    function readFilePayload(file) {
+    function readCanvaFilePayload(file) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => {
           const raw = String(reader.result || '');
           const comma = raw.indexOf(',');
-          const b64 = comma >= 0 ? raw.slice(comma + 1) : '';
           resolve({
             name: file.name,
             mime: file.type || 'application/octet-stream',
             size: file.size || 0,
-            data_b64: b64,
+            data_b64: comma >= 0 ? raw.slice(comma + 1) : '',
           });
         };
         reader.onerror = () => reject(new Error(`No se pudo leer ${file.name}`));
@@ -1849,284 +1723,174 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
       });
     }
 
-    function formatBytes(n) {
+    function formatCanvaBytes(n) {
       if (n < 1024) return `${n} B`;
       if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
       return `${(n / (1024 * 1024)).toFixed(1)} MB`;
     }
 
-    function renderFileChips(containerEl, list, isExample) {
-      containerEl.innerHTML = '';
-      if (!list.length) {
-        const empty = document.createElement('div');
-        empty.className = 'text-xs text-zinc-400 pt-1';
-        empty.textContent = isExample ? 'Sin archivos de ejemplo subidos.' : 'Sin archivos de tarea subidos.';
-        containerEl.appendChild(empty);
-        return;
-      }
-      list.forEach((f, idx) => {
+    function renderCanvaFilesList() {
+      const box = $('canvaFilesList');
+      box.innerHTML = '';
+      canvaExampleFiles.forEach((f, idx) => {
         const row = document.createElement('div');
-        row.className = 'flex items-center justify-between gap-2 rounded-xl bg-zinc-50 border border-zinc-200 px-3 py-2';
+        row.className = 'flex items-center justify-between gap-2 rounded-xl bg-white border border-zinc-200 px-3 py-1.5';
         row.innerHTML = `
           <div class="min-w-0 truncate">
             <span class="font-medium text-zinc-800">${escapeHtml(f.name)}</span>
-            <span class="text-zinc-400 ml-1.5">${formatBytes(f.size)}</span>
+            <span class="text-zinc-400 ml-1.5">${formatCanvaBytes(f.size)}</span>
           </div>
-          <button type="button" data-idx="${idx}" class="text-xs font-medium text-zinc-400 hover:text-rose-600 transition">Quitar</button>
+          <button type="button" class="text-xs font-medium text-zinc-400 hover:text-rose-600 transition">Quitar</button>
         `;
         row.querySelector('button').addEventListener('click', () => {
-          list.splice(idx, 1);
-          renderFileChips(containerEl, list, isExample);
+          canvaExampleFiles.splice(idx, 1);
+          renderCanvaFilesList();
         });
-        containerEl.appendChild(row);
+        box.appendChild(row);
       });
     }
 
-    async function addFilesToBucket(fileList, bucket, containerEl, isExample) {
-      const incoming = Array.from(fileList || []);
-      for (const f of incoming) {
+    async function addCanvaFiles(fileList) {
+      for (const f of Array.from(fileList || [])) {
         try {
-          const payload = await readFilePayload(f);
-          bucket.push(payload);
+          const payload = await readCanvaFilePayload(f);
+          canvaExampleFiles.push(payload);
         } catch (err) {
           showToast(err.message || 'Error leyendo archivo');
         }
       }
-      renderFileChips(containerEl, bucket, isExample);
+      renderCanvaFilesList();
     }
 
-    function bindDropZone(zoneId, inputId, bucket, listId, isExample) {
-      const zone = $(zoneId);
-      const input = $(inputId);
-      const listEl = $(listId);
-      renderFileChips(listEl, bucket, isExample);
-      input.addEventListener('change', async () => {
-        await addFilesToBucket(input.files, bucket, listEl, isExample);
-        input.value = '';
-      });
-      ['dragenter', 'dragover'].forEach((evt) => {
-        zone.addEventListener(evt, (e) => {
-          e.preventDefault();
-          zone.classList.add('border-zinc-900', 'bg-zinc-100');
-        });
-      });
-      ['dragleave', 'drop'].forEach((evt) => {
-        zone.addEventListener(evt, (e) => {
-          e.preventDefault();
-          zone.classList.remove('border-zinc-900', 'bg-zinc-100');
-        });
-      });
-      zone.addEventListener('drop', async (e) => {
-        if (e.dataTransfer?.files?.length) {
-          await addFilesToBucket(e.dataTransfer.files, bucket, listEl, isExample);
-        }
-      });
-    }
-
-    bindDropZone('taskDropZone', 'taskFilesInput', taskFiles, 'taskFilesList', false);
-    bindDropZone('exampleDropZone', 'exampleFilesInput', exampleFiles, 'exampleFilesList', true);
-
-    $('btnClearTaskFiles').addEventListener('click', () => {
-      taskFiles = [];
-      renderFileChips($('taskFilesList'), taskFiles, false);
-    });
-    $('btnClearExampleFiles').addEventListener('click', () => {
-      exampleFiles = [];
-      renderFileChips($('exampleFilesList'), exampleFiles, true);
+    $('canvaFilesInput').addEventListener('change', async () => {
+      await addCanvaFiles($('canvaFilesInput').files);
+      $('canvaFilesInput').value = '';
     });
 
-    document.querySelectorAll('.task-fmt-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        selectedTaskFormat = btn.dataset.taskFormat;
-        document.querySelectorAll('.task-fmt-btn').forEach((b) => {
-          b.className = 'task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition';
-        });
-        btn.className = 'task-fmt-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-950 text-white shadow-xs transition';
-        $('taskCustomFormatRow').classList.toggle('hidden', selectedTaskFormat !== 'personalizado');
+    ['dragenter', 'dragover'].forEach((evt) => {
+      $('canvaDropZone').addEventListener(evt, (e) => {
+        e.preventDefault();
+        $('canvaDropZone').classList.add('border-zinc-900', 'bg-zinc-100');
       });
     });
-
-    function bindSwitchPill(btnId, stateId, onToggle) {
-      const btn = $(btnId);
-      const stateEl = $(stateId);
-      btn.addEventListener('click', () => {
-        const next = btn.dataset.enabled !== 'true';
-        btn.dataset.enabled = String(next);
-        btn.setAttribute('aria-checked', String(next));
-        btn.classList.toggle('bg-zinc-950', next);
-        btn.classList.toggle('bg-zinc-300', !next);
-        const thumb = btn.querySelector('span');
-        thumb.classList.toggle('translate-x-4', next);
-        thumb.classList.toggle('translate-x-0', !next);
-        stateEl.textContent = next ? 'ON' : 'OFF';
-        stateEl.classList.toggle('text-zinc-900', next);
-        stateEl.classList.toggle('text-zinc-400', !next);
-        onToggle(next);
+    ['dragleave', 'drop'].forEach((evt) => {
+      $('canvaDropZone').addEventListener(evt, (e) => {
+        e.preventDefault();
+        $('canvaDropZone').classList.remove('border-zinc-900', 'bg-zinc-100');
       });
-    }
+    });
+    $('canvaDropZone').addEventListener('drop', async (e) => {
+      if (e.dataTransfer?.files?.length) {
+        await addCanvaFiles(e.dataTransfer.files);
+      }
+    });
 
-    bindSwitchPill('taskHumanizeToggle', 'taskHumanizeState', (v) => { taskHumanizeOn = v; });
-    bindSwitchPill('taskExampleToggle', 'taskExampleState', (v) => { taskExampleOn = v; });
+    $('btnClearCanvaExample').addEventListener('click', () => {
+      canvaExampleFiles = [];
+      renderCanvaFilesList();
+      $('canvaUrlInput').value = '';
+      $('canvaPastedInput').value = '';
+      $('canvaStyleSummary').value = '';
+      $('canvaAnalysisResult').classList.add('hidden');
+      $('canvaWarningBox').classList.add('hidden');
+      $('canvaAnalyzeStatus').textContent = 'Sube el archivo de tu Canva y pulsa "Analizar mi Canva".';
+    });
 
-    function applyAnalysisToUI(data) {
-      $('taskSummaryInput').value = data.summary || '';
-      detectedTaskFormat = data.detected_format_key || 'ensayo';
-      const label = data.detected_format_label || TASK_FORMAT_LABELS[detectedTaskFormat] || detectedTaskFormat;
-      const badge = $('taskDetectedBadge');
-      badge.textContent = `Formato detectado: ${label}`;
-      badge.className = 'text-xs font-medium px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+    function applyCanvaAnalysisUI(data) {
+      $('canvaAnalysisResult').classList.remove('hidden');
+      $('canvaVisualThemeText').textContent = data.visual_theme || data.style_summary || 'Estilo visual detectado';
+      $('canvaToneText').textContent = data.tone_and_writing || 'Tono claro adaptado a las diapositivas.';
 
-      const checklistEl = $('taskChecklist');
-      checklistEl.innerHTML = '';
-      const steps = Array.isArray(data.checklist) && data.checklist.length ? data.checklist : ['Leer requisitos completos del enunciado'];
-      steps.forEach((step, i) => {
+      const listEl = $('canvaStructureList');
+      listEl.innerHTML = '';
+      const slides = Array.isArray(data.slide_structure) && data.slide_structure.length
+        ? data.slide_structure
+        : [data.style_summary || 'Estructura por diapositivas equilibrada'];
+      slides.forEach((item) => {
         const li = document.createElement('li');
-        li.className = 'text-zinc-700';
-        li.textContent = `${i + 1}. ${step}`;
-        checklistEl.appendChild(li);
+        li.textContent = `• ${item}`;
+        listEl.appendChild(li);
       });
 
-      const qBox = $('taskQuestionsBox');
-      const qList = $('taskQuestionsList');
-      const questions = Array.isArray(data.detected_questions) ? data.detected_questions.filter(Boolean) : [];
-      if (questions.length) {
-        qBox.classList.remove('hidden');
-        qList.innerHTML = '';
-        questions.forEach((q, i) => {
-          const li = document.createElement('li');
-          li.textContent = `${i + 1}. ${q}`;
-          qList.appendChild(li);
-        });
+      const badges = [];
+      if (data.detected_pages) badges.push(`${data.detected_pages} páginas detectadas`);
+      if (data.suggested_min_words || data.suggested_max_words) {
+        badges.push(`${data.suggested_min_words || '?'}–${data.suggested_max_words || '?'} palabras/pág`);
+      }
+      $('canvaMetaBadges').innerHTML = badges
+        .map((b) => `<span class="px-2.5 py-0.5 rounded-full bg-zinc-100 text-zinc-700 font-medium">${escapeHtml(b)}</span>`)
+        .join('');
+
+      const warnBox = $('canvaWarningBox');
+      if (data.warning) {
+        warnBox.textContent = data.warning;
+        warnBox.classList.remove('hidden');
       } else {
-        qBox.classList.add('hidden');
+        warnBox.classList.add('hidden');
       }
 
-      const exBox = $('taskExampleNotesBox');
-      if (data.example_notes) {
-        exBox.classList.remove('hidden');
-        exBox.innerHTML = `<span class="font-semibold text-zinc-800">Notas del ejemplo:</span> ${escapeHtml(data.example_notes)}`;
-      } else {
-        exBox.classList.add('hidden');
-      }
+      const blueprint = [
+        data.style_summary ? `Estilo: ${data.style_summary}` : '',
+        data.visual_theme ? `Diseño visual: ${data.visual_theme}` : '',
+        data.tone_and_writing ? `Redacción: ${data.tone_and_writing}` : '',
+        slides.length ? `Estructura: ${slides.join(' | ')}` : '',
+        data.prompt_blueprint ? `Instrucciones: ${data.prompt_blueprint}` : '',
+      ].filter(Boolean).join('\n');
+      $('canvaStyleSummary').value = blueprint;
 
-      if (data.suggested_min_words && !$('taskMinWords').value) {
-        $('taskMinWords').value = data.suggested_min_words;
+      if (data.detected_pages && data.detected_pages >= 1 && data.detected_pages <= 50) {
+        syncPageChips(data.detected_pages);
       }
-      if (data.suggested_max_words && !$('taskMaxWords').value) {
-        $('taskMaxWords').value = data.suggested_max_words;
+      if (data.suggested_min_words && !$('presMinWords').value) {
+        $('presMinWords').value = data.suggested_min_words;
+      }
+      if (data.suggested_max_words && !$('presMaxWords').value) {
+        $('presMaxWords').value = data.suggested_max_words;
       }
     }
 
-    function filePayloadToGeminiParts(filesList, sectionLabel) {
+    async function analyzeCanvaDirectGemini(payload) {
       const parts = [];
-      if (!filesList.length) return parts;
-      parts.push({ text: `--- ${sectionLabel} (${filesList.length} archivo(s)) ---` });
-      for (const f of filesList) {
-        const name = f.name || 'archivo';
-        const mime = f.mime || 'application/octet-stream';
-        if (mime === 'application/pdf' || name.toLowerCase().endsWith('.pdf')) {
-          parts.push({ text: `[Archivo PDF: ${name}]` });
+      for (const f of (payload.files || []).slice(0, 8)) {
+        const mime = f.mime || '';
+        const nameLower = (f.name || '').toLowerCase();
+        if (mime === 'application/pdf' || nameLower.endsWith('.pdf')) {
+          parts.push({ text: `[Canva PDF: ${f.name}]` });
           parts.push({ inlineData: { mimeType: 'application/pdf', data: f.data_b64 } });
         } else if (mime.startsWith('image/')) {
-          parts.push({ text: `[Imagen: ${name}]` });
+          parts.push({ text: `[Captura Canva: ${f.name}]` });
           parts.push({ inlineData: { mimeType: mime, data: f.data_b64 } });
         } else {
           try {
             const bytes = Uint8Array.from(atob(f.data_b64), (c) => c.charCodeAt(0));
-            const decoded = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-            parts.push({ text: `[Archivo ${name}]\n${decoded.slice(0, 12000)}` });
-          } catch {
-            parts.push({ text: `[Archivo adjunto: ${name}]` });
-          }
+            const txt = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+            parts.push({ text: `[Archivo Canva: ${f.name}]\n${txt.slice(0, 15000)}` });
+          } catch {}
         }
       }
-      return parts;
-    }
-
-    async function directGeminiTaskAnalyze(payload) {
-      const parts = [
-        ...filePayloadToGeminiParts(payload.files || [], 'ARCHIVO DE LA TAREA'),
-        ...filePayloadToGeminiParts(payload.example_files || [], 'EJEMPLO DE REFERENCIA'),
-      ];
-      if (payload.extra_text) {
-        parts.push({ text: `--- INDICACIONES ADICIONALES ---\n${payload.extra_text}` });
-      }
+      if (payload.pasted_text) parts.push({ text: `[Texto Canva]\n${payload.pasted_text}` });
+      if (payload.canva_url) parts.push({ text: `[Enlace Canva]\n${payload.canva_url}` });
       parts.push({
-        text: 'Analiza todo el material y devuelve ÚNICAMENTE un JSON válido con: '
-          + '{"summary":"...","checklist":["..."],"detected_format_key":"ensayo|preguntas|informe|esquema|presentacion|personalizado","detected_format_label":"...","detected_questions":["..."],"suggested_min_words":null,"suggested_max_words":null,"example_notes":"..."}'
+        text: 'Analiza este Canva y devuelve ÚNICAMENTE un JSON válido con: {"style_summary":"...","visual_theme":"...","slide_structure":["Pág 1: ..."],"tone_and_writing":"...","detected_pages":null,"suggested_min_words":null,"suggested_max_words":null,"prompt_blueprint":"..."}'
       });
       const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(directApiKey)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ role: 'user', parts }],
-          generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+          generationConfig: { temperature: 0.25, responseMimeType: 'application/json' },
         }),
       });
       const json = await resp.json();
       if (!resp.ok) throw new Error(json?.error?.message || `Error Gemini (${resp.status})`);
-      const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-      return JSON.parse(raw);
+      return JSON.parse(json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
     }
 
-    async function directGeminiTaskSolve(payload) {
-      const outEl = $('taskOutputText');
-      const parts = [
-        ...filePayloadToGeminiParts(payload.files || [], 'ARCHIVO DE LA TAREA'),
-        ...(payload.follow_example ? filePayloadToGeminiParts(payload.example_files || [], 'EJEMPLO A IMITAR') : []),
-      ];
-      const effFmt = payload.output_format === 'auto' ? detectedTaskFormat : payload.output_format;
-      const fmtDesc = effFmt === 'personalizado'
-        ? (payload.custom_format || 'Formato adaptado a la tarea')
-        : (TASK_FORMAT_LABELS[effFmt] || effFmt);
-      const minW = payload.min_words ? `Mínimo ${payload.min_words} palabras.` : '';
-      const maxW = payload.max_words ? `Máximo ${payload.max_words} palabras.` : '';
-      parts.push({
-        text: `Resumen/instrucciones: ${payload.analysis_summary || ''}\nNotas extra: ${payload.extra_text || ''}\nFormato obligatorio: ${fmtDesc}. ${minW} ${maxW}\n`
-          + (payload.humanize_output ? 'Escribe en español natural y humano, mezclando frases cortas y medianas sin clichés ni guiones largos (—).' : 'Redacta con claridad y rigor.')
-      });
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse&key=${encodeURIComponent(directApiKey)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: { temperature: 0.72, topP: 0.94, maxOutputTokens: 3200 },
-        }),
-      });
-      if (!resp.ok) throw new Error(`Error Gemini (${resp.status})`);
-      const reader = resp.body.getReader();
-      const dec = new TextDecoder();
-      let buf = '';
-      let full = '';
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        const lines = buf.split('\n');
-        buf = lines.pop() || '';
-        for (const l of lines) {
-          if (!l.startsWith('data:')) continue;
-          const raw = l.slice(5).trim();
-          if (!raw || raw === '[DONE]') continue;
-          try {
-            const obj = JSON.parse(raw);
-            const t = obj?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-            if (t) {
-              full += t;
-              outEl.value = full;
-              updateCounter(outEl, $('taskOutCounter'));
-            }
-          } catch {}
-        }
-      }
-      const metrics = clientAnalyzeAI(full);
-      return { final_text: full, after: metrics };
-    }
-
-    async function runAnalyzeTask() {
-      const extraText = $('taskExtraText').value.trim();
-      if (!taskFiles.length && !extraText) {
-        showToast('Sube un archivo o escribe el enunciado primero');
+    async function analyzeCanvaExample() {
+      const canvaUrl = $('canvaUrlInput').value.trim();
+      const pastedText = $('canvaPastedInput').value.trim();
+      if (!canvaExampleFiles.length && !canvaUrl && !pastedText) {
+        showToast('Sube el PDF/capturas de tu Canva o pega su texto/enlace primero');
         return false;
       }
       if (staticMode && !directApiKey && !remoteUrl) {
@@ -2135,19 +1899,19 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
         return false;
       }
 
-      const btn = $('btnAnalyzeTask');
+      const btn = $('btnAnalyzeCanva');
       btn.disabled = true;
-      btn.textContent = 'Analizando...';
-      $('taskStatusMsg').textContent = 'Leyendo archivos y detectando qué hay que hacer...';
-      $('globalStatus').textContent = 'Analizando tarea...';
+      btn.textContent = 'Analizando Canva...';
+      $('canvaAnalyzeStatus').textContent = 'Analizando diseño, estructura y estilo de tu Canva...';
+      $('globalStatus').textContent = 'Analizando Canva...';
 
-      const payload = { files: taskFiles, example_files: exampleFiles, extra_text: extraText };
+      const payload = { files: canvaExampleFiles, canva_url: canvaUrl, pasted_text: pastedText };
       try {
         let data;
         if (staticMode && !remoteUrl) {
-          data = await directGeminiTaskAnalyze(payload);
+          data = await analyzeCanvaDirectGemini(payload);
         } else {
-          const resp = await fetch(`${backendBase}/api/task/analyze`, {
+          const resp = await fetch(`${backendBase}/api/canva/analyze`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
@@ -2155,159 +1919,22 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
           data = await resp.json();
           if (!resp.ok) throw new Error(data.detail || `Error ${resp.status}`);
         }
-        applyAnalysisToUI(data);
-        $('taskStatusMsg').textContent = 'Análisis listo. Revisa el formato o pulsa "Hacer la tarea".';
-        $('globalStatus').textContent = 'Análisis listo';
+        applyCanvaAnalysisUI(data);
+        $('canvaAnalyzeStatus').textContent = 'Canva analizado. Ahora pon tu tema y pulsa "Crear texto para Canva".';
+        $('globalStatus').textContent = 'Canva analizado';
         return true;
       } catch (err) {
-        $('taskStatusMsg').textContent = `Error: ${err.message}`;
-        $('globalStatus').textContent = 'Error';
+        $('canvaAnalyzeStatus').textContent = `Aviso: ${err.message}`;
+        $('globalStatus').textContent = 'Aviso';
         showToast(err.message);
         return false;
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Analizar lo que hay que hacer';
+        btn.textContent = 'Analizar mi Canva';
       }
     }
 
-    async function runSolveTask() {
-      const extraText = $('taskExtraText').value.trim();
-      const summaryVal = $('taskSummaryInput').value.trim();
-      if (!taskFiles.length && !extraText && !summaryVal) {
-        showToast('Sube un archivo o describe la tarea primero');
-        return;
-      }
-      if (staticMode && !directApiKey && !remoteUrl) {
-        $('staticSetupBox').classList.remove('hidden');
-        showToast('Configura tu API key de Gemini arriba para usar en modo estático');
-        return;
-      }
-
-      const btnSolve = $('btnSolveTask');
-      btnSolve.disabled = true;
-      btnSolve.textContent = 'Haciendo tarea...';
-      $('taskOutputText').value = '';
-      $('taskAiBadge').classList.add('hidden');
-      $('taskOutCounter').textContent = '0 palabras';
-      $('taskStatusMsg').textContent = 'Redactando la tarea en el formato elegido...';
-      $('globalStatus').textContent = 'Resolviendo tarea...';
-
-      const minVal = $('taskMinWords').value ? Number($('taskMinWords').value) : null;
-      const maxVal = $('taskMaxWords').value ? Number($('taskMaxWords').value) : null;
-      const payload = {
-        files: taskFiles,
-        example_files: exampleFiles,
-        extra_text: extraText,
-        analysis_summary: summaryVal,
-        output_format: selectedTaskFormat === 'auto' ? (detectedTaskFormat || 'auto') : selectedTaskFormat,
-        custom_format: $('taskCustomFormatInput').value.trim(),
-        min_words: minVal,
-        max_words: maxVal,
-        humanize_output: taskHumanizeOn,
-        follow_example: taskExampleOn,
-      };
-
-      try {
-        let doneData = null;
-        if (staticMode && !remoteUrl) {
-          doneData = await directGeminiTaskSolve(payload);
-        } else {
-          const resp = await fetch(`${backendBase}/api/task/solve`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          if (!resp.ok) {
-            const errJson = await resp.json().catch(() => ({}));
-            throw new Error(errJson.detail || `Error ${resp.status}`);
-          }
-          const reader = resp.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-          let evName = '';
-          let live = '';
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || '';
-            for (const line of lines) {
-              if (line.startsWith('event:')) {
-                evName = line.slice(6).trim();
-              } else if (line.startsWith('data:')) {
-                const raw = line.slice(5).trim();
-                if (!raw) continue;
-                const parsed = JSON.parse(raw);
-                if (evName === 'token') {
-                  live += parsed.token || '';
-                  $('taskOutputText').value = live;
-                  updateCounter($('taskOutputText'), $('taskOutCounter'));
-                } else if (evName === 'done') {
-                  doneData = parsed;
-                } else if (evName === 'error') {
-                  throw new Error(parsed.error || 'Error generando tarea');
-                }
-              }
-            }
-          }
-        }
-
-        if (doneData) {
-          $('taskOutputText').value = doneData.final_text || '';
-          updateCounter($('taskOutputText'), $('taskOutCounter'));
-          if (doneData.after) {
-            const badge = $('taskAiBadge');
-            badge.textContent = `${doneData.after.ai_probability}% IA`;
-            badge.classList.remove('hidden');
-          }
-          $('taskStatusMsg').textContent = 'Tarea terminada.';
-          $('globalStatus').textContent = 'Listo';
-        }
-      } catch (err) {
-        $('taskStatusMsg').textContent = `Error: ${err.message}`;
-        $('globalStatus').textContent = 'Error';
-        showToast(err.message);
-      } finally {
-        btnSolve.disabled = false;
-        btnSolve.textContent = 'Hacer la tarea';
-      }
-    }
-
-    $('btnAnalyzeTask').addEventListener('click', runAnalyzeTask);
-    $('btnSolveTask').addEventListener('click', runSolveTask);
-    $('btnAnalyzeAndSolve').addEventListener('click', async () => {
-      const ok = await runAnalyzeTask();
-      if (ok) await runSolveTask();
-    });
-
-    $('btnCopyTask').addEventListener('click', async () => {
-      const txt = $('taskOutputText').value.trim();
-      if (!txt) return;
-      await navigator.clipboard.writeText(txt);
-      showToast('Tarea copiada al portapapeles');
-    });
-
-    $('btnDownloadTask').addEventListener('click', () => {
-      const txt = $('taskOutputText').value.trim();
-      if (!txt) return;
-      const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'tarea_resuelta.txt';
-      a.click();
-      URL.revokeObjectURL(url);
-    });
-
-    $('btnSendTaskToRewrite').addEventListener('click', () => {
-      const txt = $('taskOutputText').value.trim();
-      if (!txt) return;
-      inputEl.value = txt;
-      updateCounter(inputEl, $('inCounter'));
-      document.querySelector('[data-main-tab="rewrite"]').click();
-      showToast('Texto enviado a Reescribir texto');
-    });
+    $('btnAnalyzeCanva').addEventListener('click', analyzeCanvaExample);
   </script>
 </body>
 </html>

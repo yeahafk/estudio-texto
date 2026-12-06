@@ -118,10 +118,9 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertIn("presMinWords", r_idx.text)
                 self.assertIn("presMaxWords", r_idx.text)
                 self.assertIn('id="slidesContainer" class="space-y-4"', r_idx.text)
-                self.assertIn("Tareas", r_idx.text)
-                self.assertIn("Analizar lo que hay que hacer", r_idx.text)
-                self.assertIn("PDF o archivo de ejemplo", r_idx.text)
-                self.assertIn("Hacer la tarea", r_idx.text)
+                self.assertIn("Seguir ejemplo de Canva", r_idx.text)
+                self.assertIn("Analizar mi Canva", r_idx.text)
+                self.assertNotIn("Analizar lo que hay que hacer", r_idx.text)
                 self.assertNotIn("<header", r_idx.text)
                 self.assertLess(r_idx.text.index("</main>"), r_idx.text.index("arcBefore"))
                 self.assertNotIn("qwen", r_idx.text.lower())
@@ -282,70 +281,66 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertTrue(img_data["image_data_url"].startswith("data:image/"))
                 print("\n[Live Slide Image] Prompt:", img_data["prompt"], "| MIME:", img_data["mime"])
 
-            # Probar nueva pestaña Tareas (/api/task/analyze y /api/task/solve con TXT + ejemplo)
-            task_b64 = base64.b64encode(
+            # Probar "Seguir ejemplo de Canva" (/api/canva/analyze + /api/presentation con ejemplo)
+            canva_sample_b64 = base64.b64encode(
                 (
-                    "Actividad de Lengua: Escribe una redaccion argumentativa de 120 a 220 palabras "
-                    "sobre por que leer libros en papel sigue teniendo ventajas frente a las pantallas."
-                ).encode("utf-8")
-            ).decode("ascii")
-            example_b64 = base64.b64encode(
-                (
-                    "Ejemplo de entrega: Empieza directo con una opinion personal breve, "
-                    "usa dos ejemplos cotidianos y cierra sin decir 'en conclusion'."
+                    "Diapositiva 1: Título gigante centrado 'Energía limpia hoy' + subtítulo breve sobre fondo azul oscuro.\n"
+                    "Diapositiva 2: 3 tarjetas limpias con un número grande arriba y 8 palabras debajo cada una.\n"
+                    "Diapositiva 3: Comparativa en dos columnas cortas (Ventajas vs Retos), tono muy directo y sin párrafos largos."
                 ).encode("utf-8")
             ).decode("ascii")
 
             with httpx.Client(timeout=120.0) as client:
-                r_ana = client.post(
-                    "http://127.0.0.1:8009/api/task/analyze",
+                r_canva = client.post(
+                    "http://127.0.0.1:8009/api/canva/analyze",
                     json={
-                        "files": [{"name": "enunciado.txt", "mime": "text/plain", "data_b64": task_b64}],
-                        "example_files": [{"name": "ejemplo.txt", "mime": "text/plain", "data_b64": example_b64}],
-                        "extra_text": "",
+                        "files": [{"name": "mi_canva.txt", "mime": "text/plain", "data_b64": canva_sample_b64}],
+                        "canva_url": "",
+                        "pasted_text": "Fondo azul marino minimalista con tarjetas blancas redondeadas.",
                     },
                 )
-                self.assertEqual(r_ana.status_code, 200)
-                ana_data = r_ana.json()
-                print("\n[Live Task Analyze]:", ana_data)
-                self.assertTrue(ana_data.get("summary"))
-                self.assertTrue(ana_data.get("detected_format_key"))
+                self.assertEqual(r_canva.status_code, 200)
+                canva_data = r_canva.json()
+                print("\n[Live Canva Analyze]:", canva_data)
+                self.assertTrue(canva_data.get("style_summary"))
+                self.assertTrue(canva_data.get("visual_theme"))
+                self.assertTrue(canva_data.get("prompt_blueprint"))
 
-            task_done = None
-            task_event = ""
+            canva_pres_done = None
+            canva_pres_ev = ""
             with httpx.Client(timeout=120.0) as client:
                 with client.stream(
                     "POST",
-                    "http://127.0.0.1:8009/api/task/solve",
+                    "http://127.0.0.1:8009/api/presentation",
                     json={
-                        "files": [{"name": "enunciado.txt", "mime": "text/plain", "data_b64": task_b64}],
-                        "example_files": [{"name": "ejemplo.txt", "mime": "text/plain", "data_b64": example_b64}],
-                        "analysis_summary": ana_data.get("summary", ""),
-                        "output_format": "ensayo",
-                        "min_words": 100,
-                        "max_words": 230,
-                        "humanize_output": True,
-                        "follow_example": True,
+                        "topic": "Las energías renovables en España",
+                        "num_pages": 3,
+                        "standard": "ejemplo_canva",
+                        "canva_example_analysis": canva_data["prompt_blueprint"],
+                        "min_words_per_slide": 12,
+                        "max_words_per_slide": 35,
+                        "include_notes": False,
+                        "include_canva_tips": True,
+                        "humanize_copy": True,
                     },
-                ) as t_resp:
-                    self.assertEqual(t_resp.status_code, 200)
-                    for line in t_resp.iter_lines():
+                ) as cp_resp:
+                    self.assertEqual(cp_resp.status_code, 200)
+                    for line in cp_resp.iter_lines():
                         if line.startswith("event:"):
-                            task_event = line.split(":", 1)[1].strip()
+                            canva_pres_ev = line.split(":", 1)[1].strip()
                         elif line.startswith("data:"):
-                            tdata = json.loads(line.split(":", 1)[1].strip())
-                            if task_event == "done":
-                                task_done = tdata
-                            elif task_event == "error":
-                                self.fail(f"Task SSE error: {tdata}")
+                            cpdata = json.loads(line.split(":", 1)[1].strip())
+                            if canva_pres_ev == "done":
+                                canva_pres_done = cpdata
+                            elif canva_pres_ev == "error":
+                                self.fail(f"Canva example presentation error: {cpdata}")
 
-            self.assertIsNotNone(task_done)
-            task_final = task_done["final_text"]
-            task_after = task_done["after"]
-            print("\n[Live Task Solve]:\n", task_final)
-            print("[Live Task Solve Metrics]:", task_after)
-            self.assertGreater(len(task_final), 120)
-            self.assertLess(task_after["ai_probability"], 15)
+            self.assertIsNotNone(canva_pres_done)
+            ex_slides = canva_pres_done["slides"]
+            print("\n[Live Presentation From Canva Example] Count:", len(ex_slides))
+            for s in ex_slides:
+                print(f"  - Pág {s['page']}: {s['title']} | Diseño: {s['canva_design']}")
+            self.assertGreaterEqual(len(ex_slides), 3)
         finally:
             server.should_exit = True
             t.join(timeout=5)

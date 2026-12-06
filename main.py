@@ -754,12 +754,15 @@ async def _iter_gemini_tokens(
     user_prompt: str,
     temperature: float = 0.9,
     top_p: float = 0.95,
+    extra_parts: list[dict] | None = None,
 ) -> AsyncIterator[str]:
     """Stream text chunks from Gemini REST SSE endpoint."""
     url = f"{GEMINI_API_BASE}/models/{model}:streamGenerateContent?alt=sse"
+    parts: list[dict] = list(extra_parts) if extra_parts else []
+    parts.append({"text": user_prompt})
     payload = {
         "systemInstruction": {"parts": [{"text": system_prompt}]},
-        "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+        "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {
             "temperature": temperature,
             "topP": top_p,
@@ -893,10 +896,26 @@ PRESENTATION_STANDARDS: dict[str, str] = {
     "proyecto": (
         "Presentación tipo proyecto / propuesta: enfoque práctico (problema, solución, cómo funciona, beneficios reales, ejemplos y cierre)."
     ),
+    "ejemplo_canva": (
+        "Seguir ejemplo de Canva del usuario: imita fielmente la estructura de diapositivas, densidad de texto, "
+        "estilo de títulos y estética visual detectados en el Canva de ejemplo que ha subido el usuario."
+    ),
     "personalizado": (
         "Sigue exactamente el formato y estilo de presentación descrito por el usuario."
     ),
 }
+
+
+class UploadedFilePayload(BaseModel):
+    name: str = "archivo"
+    mime: str = "application/octet-stream"
+    data_b64: str = ""
+
+
+class CanvaAnalyzeRequest(BaseModel):
+    files: list[UploadedFilePayload] = Field(default_factory=list)
+    canva_url: str = Field(default="")
+    pasted_text: str = Field(default="")
 
 
 class PresentationRequest(BaseModel):
@@ -906,6 +925,8 @@ class PresentationRequest(BaseModel):
     custom_standard: str = Field(default="")
     audience_level: str = Field(default="")
     requirements: str = Field(default="")
+    canva_example_analysis: str = Field(default="")
+    canva_example_files: list[UploadedFilePayload] = Field(default_factory=list)
     min_words_per_slide: int | None = None
     max_words_per_slide: int | None = None
     include_notes: bool = Field(default=True)
@@ -954,6 +975,11 @@ def build_presentation_system_prompt(req: PresentationRequest) -> str:
         if req.requirements.strip()
         else ""
     )
+    canva_ref_block = (
+        f"\nEJEMPLO DE CANVA DEL USUARIO A IMITAR FIELMENTE (estructura, diseño visual, tono y longitud):\n{req.canva_example_analysis.strip()}\n"
+        if req.canva_example_analysis.strip()
+        else ""
+    )
 
     if req.min_words_per_slide is not None and req.max_words_per_slide is not None:
         lo = min(req.min_words_per_slide, req.max_words_per_slide)
@@ -981,7 +1007,7 @@ def build_presentation_system_prompt(req: PresentationRequest) -> str:
 Tu trabajo es crear exactamente el contenido listo para copiar y pegar en Canva, página por página.
 
 ESTÁNDAR ELEGIDO:
-{std_desc}{audience_line}{req_block}
+{std_desc}{audience_line}{req_block}{canva_ref_block}
 
 REGLAS DE ORO PARA CANVA (ESTRICTO):
 1. TÍTULO Y TEXTO EN PANTALLA: En cada página pon primero un título corto (máx. 6 palabras), subtítulo breve (opcional, máx. 10 palabras) y luego el texto. {slide_word_rule}
@@ -1132,6 +1158,10 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
 
     all_raw_parts: list[str] = []
     covered_titles: list[str] = []
+    canva_parts: list[dict] = []
+    if req.canva_example_files:
+        for cf in req.canva_example_files[:6]:
+            canva_parts.extend(_file_to_gemini_parts(cf, "CANVA DE EJEMPLO DEL USUARIO"))
 
     async with httpx.AsyncClient(timeout=timeout) as client:
         for b_idx, (p_start, p_end) in enumerate(ranges, start=1):
@@ -1151,7 +1181,16 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
 
             batch_raw = ""
             try:
-                async for tok in _iter_gemini_tokens(client, api_key, model, system_prompt, user_prompt, temperature=0.82, top_p=0.94):
+                async for tok in _iter_gemini_tokens(
+                    client,
+                    api_key,
+                    model,
+                    system_prompt,
+                    user_prompt,
+                    temperature=0.82,
+                    top_p=0.94,
+                    extra_parts=canva_parts if b_idx == 1 else None,
+                ):
                     batch_raw += tok
                     yield _sse("token", {"token": tok})
             except Exception as exc:
@@ -1359,46 +1398,10 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Pestaña Tareas: Análisis de PDF / archivos + Resolución con ejemplos y formato
+# Analizador de ejemplo de Canva (PDF, capturas, PPTX, texto o enlace)
 # ---------------------------------------------------------------------------
-class UploadedFilePayload(BaseModel):
-    name: str = "archivo"
-    mime: str = "application/octet-stream"
-    data_b64: str = ""
-
-
-class TaskAnalyzeRequest(BaseModel):
-    files: list[UploadedFilePayload] = Field(default_factory=list)
-    example_files: list[UploadedFilePayload] = Field(default_factory=list)
-    extra_text: str = ""
-
-
-class TaskSolveRequest(BaseModel):
-    files: list[UploadedFilePayload] = Field(default_factory=list)
-    example_files: list[UploadedFilePayload] = Field(default_factory=list)
-    extra_text: str = ""
-    analysis_summary: str = ""
-    output_format: str = "auto"
-    custom_format: str = ""
-    min_words: int | None = None
-    max_words: int | None = None
-    humanize_output: bool = True
-    follow_example: bool = True
-
-
-TASK_FORMAT_DESCRIPTIONS: dict[str, str] = {
-    "auto": "Respeta exactamente el formato y estructura que pide el enunciado o el archivo de ejemplo.",
-    "ensayo": "Redacción / Ensayo continuo en párrafos bien hilados (con introducción, desarrollo y cierre), sin viñetas ni subtítulos artificiales.",
-    "preguntas": "Formato Preguntas y Respuestas: repite o numera claramente cada pregunta/apartado detectado y da su respuesta completa debajo en lenguaje natural.",
-    "informe": "Informe estructurado por apartados claros (título de cada sección y explicación clara debajo, manteniendo rigor).",
-    "esquema": "Resumen / Esquema de estudio claro y ordenado, fácil de repasar, con ideas clave y explicaciones breves.",
-    "presentacion": "Contenido por diapositivas listas para presentación (Página 1, Página 2... con título corto y puntos breves).",
-    "personalizado": "Sigue exactamente el formato personalizado indicado por el usuario.",
-}
-
-
 def _file_to_gemini_parts(f: UploadedFilePayload, prefix_label: str) -> list[dict]:
-    """Convierte PDF, imágenes, DOCX o texto plano en parts válidos para Gemini."""
+    """Convierte PDF, imágenes, PPTX, DOCX o texto plano en parts válidos para Gemini."""
     name_lower = (f.name or "").lower()
     mime = (f.mime or "").lower().split(";")[0].strip()
 
@@ -1411,7 +1414,26 @@ def _file_to_gemini_parts(f: UploadedFilePayload, prefix_label: str) -> list[dic
     except Exception:
         return []
 
-    # 1. Word (.docx) -> extraer texto de word/document.xml con stdlib
+    # 1. PowerPoint (.pptx exportado desde Canva) -> extraer texto diapositiva por diapositiva
+    if name_lower.endswith(".pptx") or "presentationml" in mime:
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+                slide_names = [n for n in zf.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)]
+                slide_names.sort(key=lambda s: int(re.search(r"(\d+)", s).group(1)))
+                slides_txt: list[str] = []
+                ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+                for idx, sname in enumerate(slide_names, start=1):
+                    root = ET.fromstring(zf.read(sname))
+                    texts = [t.text.strip() for t in root.findall(".//a:t", ns) if t.text and t.text.strip()]
+                    if texts:
+                        slides_txt.append(f"Diapositiva {idx}: " + " | ".join(texts))
+                extracted = "\n".join(slides_txt).strip()
+                if extracted:
+                    return [{"text": f"[{prefix_label} (PPTX): {f.name}]\n{extracted[:45000]}"}]
+        except Exception:
+            pass
+
+    # 2. Word (.docx) -> extraer texto de word/document.xml con stdlib
     if name_lower.endswith(".docx") or "wordprocessingml" in mime:
         try:
             with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
@@ -1429,13 +1451,13 @@ def _file_to_gemini_parts(f: UploadedFilePayload, prefix_label: str) -> list[dic
         except Exception:
             pass
 
-    # 2. Texto plano / Markdown / CSV / JSON
+    # 3. Texto plano / Markdown / CSV / JSON
     if mime.startswith("text/") or name_lower.endswith((".txt", ".md", ".csv", ".json", ".rtf")):
         txt = raw_bytes.decode("utf-8", errors="replace").strip()
         if txt:
             return [{"text": f"[{prefix_label}: {f.name}]\n{txt[:45000]}"}]
 
-    # 3. PDF e Imágenes nativas soportadas por Gemini
+    # 4. PDF e Imágenes nativas soportadas por Gemini
     supported_mime = mime
     if not supported_mime or supported_mime == "application/octet-stream":
         if name_lower.endswith(".pdf"):
@@ -1454,58 +1476,124 @@ def _file_to_gemini_parts(f: UploadedFilePayload, prefix_label: str) -> list[dic
             {"inlineData": {"mimeType": supported_mime, "data": clean_b64}},
         ]
 
-    # Respaldo texto UTF-8
     fallback_txt = raw_bytes.decode("utf-8", errors="ignore").strip()
     if fallback_txt:
         return [{"text": f"[{prefix_label}: {f.name}]\n{fallback_txt[:30000]}"}]
     return []
 
 
-def _build_task_parts(
-    files: list[UploadedFilePayload],
-    example_files: list[UploadedFilePayload],
-    extra_text: str,
-    instruction_text: str,
-) -> list[dict]:
-    parts: list[dict] = []
-    for f in files:
-        parts.extend(_file_to_gemini_parts(f, "ARCHIVO DE LA TAREA"))
-    for ef in example_files:
-        parts.extend(_file_to_gemini_parts(ef, "ARCHIVO DE EJEMPLO (IMITAR ESTILO Y FORMATO)"))
-    if extra_text.strip():
-        parts.append({"text": f"[INSTRUCCIONES O TEXTO ADICIONAL DEL USUARIO]\n{extra_text.strip()}"})
-    parts.append({"text": instruction_text})
-    return parts
+async def _fetch_canva_url_preview(url: str) -> tuple[str, str]:
+    """Intenta leer metadatos públicos de un enlace de Canva; devuelve (texto, aviso)."""
+    from html import unescape as html_unescape
+
+    clean_url = url.strip()
+    if not clean_url:
+        return "", ""
+    if not re.match(r"^https?://", clean_url, re.IGNORECASE):
+        clean_url = f"https://{clean_url}"
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36",
+        "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
+            resp = await client.get(clean_url, headers=headers)
+        if resp.status_code >= 400:
+            return "", (
+                f"No se pudo abrir el enlace ({resp.status_code}). Canva protege las presentaciones con JavaScript o privacidad; "
+                "descárgala en PDF desde Canva o sube capturas para analizar todas las diapositivas."
+            )
+        html_raw = resp.text[:150000]
+        lower = html_raw.lower()
+        if any(marker in lower for marker in ("just a moment", "cf-browser-verification", "enable javascript", "captcha")):
+            return "", (
+                "Canva bloqueó la lectura automática del enlace (verificación del navegador). "
+                "Descarga el Canva como PDF o sube capturas de pantalla para analizarlo por completo."
+            )
+        title_m = re.search(r"<title[^>]*>(.*?)</title>", html_raw, re.IGNORECASE | re.DOTALL)
+        desc_m = re.search(
+            r'<meta[^>]+(?:name=["\']description["\']|property=["\']og:description["\'])[^>]+content=["\']([^"\']+)["\']',
+            html_raw,
+            re.IGNORECASE,
+        )
+        og_title_m = re.search(
+            r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']',
+            html_raw,
+            re.IGNORECASE,
+        )
+        pieces: list[str] = []
+        if og_title_m:
+            pieces.append(f"Título del Canva: {html_unescape(og_title_m.group(1).strip())}")
+        elif title_m:
+            t_txt = re.sub(r"\s+", " ", html_unescape(title_m.group(1))).strip()
+            if t_txt and "canva" not in t_txt.lower():
+                pieces.append(f"Título: {t_txt}")
+        if desc_m:
+            pieces.append(f"Descripción: {html_unescape(desc_m.group(1).strip())}")
+
+        body_clean = re.sub(r"<(script|style|noscript)[^>]*>[\s\S]*?</\1>", " ", html_raw, flags=re.IGNORECASE)
+        body_clean = re.sub(r"<[^>]+>", " ", body_clean)
+        body_clean = re.sub(r"\s+", " ", html_unescape(body_clean)).strip()
+        if body_clean and len(body_clean) > 60 and "canva.com" in clean_url.lower():
+            # Evitar ruido genérico si es solo el shell de login de Canva
+            if "iniciar sesión" not in body_clean.lower() and "log in" not in body_clean.lower():
+                pieces.append(f"Texto visible: {body_clean[:6000]}")
+        elif body_clean and "canva.com" not in clean_url.lower():
+            pieces.append(f"Texto visible: {body_clean[:6000]}")
+
+        if not pieces:
+            return "", (
+                "El enlace de Canva no expone el texto ni el diseño de las diapositivas en HTML estático. "
+                "En Canva ve a Compartir -> Descargar -> PDF estándar y súbelo aquí (o sube capturas)."
+            )
+        return "\n".join(pieces), "Nota: un enlace de Canva solo muestra metadatos básicos; para analizar cada diapositiva al detalle, sube también el PDF o capturas."
+    except Exception:
+        return "", (
+            "No se pudo conectar con ese enlace de Canva. "
+            "Sube el PDF exportado desde Canva o capturas de sus diapositivas para analizarlo."
+        )
 
 
-@app.post("/api/task/analyze")
-async def analyze_task_endpoint(req: TaskAnalyzeRequest) -> dict:
-    if not req.files and not req.extra_text.strip():
-        raise HTTPException(status_code=400, detail="Sube al menos un archivo o escribe el enunciado de la tarea.")
+@app.post("/api/canva/analyze")
+async def analyze_canva_example(req: CanvaAnalyzeRequest) -> dict:
+    if not req.files and not req.canva_url.strip() and not req.pasted_text.strip():
+        raise HTTPException(status_code=400, detail="Sube el PDF o capturas de tu Canva, o pega el texto/enlace de tu presentación.")
+
+    url_text = ""
+    url_warning = ""
+    if req.canva_url.strip():
+        url_text, url_warning = await _fetch_canva_url_preview(req.canva_url)
+        if not url_text and not req.files and not req.pasted_text.strip():
+            raise HTTPException(status_code=400, detail=url_warning or "No se pudo leer el enlace de Canva.")
 
     api_key = _get_api_key()
     model = _resolve_model(None)
 
-    sys_prompt = """Eres un asistente académico experto analizando enunciados, rúbricas, PDFs y apuntes de tareas escolares o universitarias.
-Lee TODOS los archivos de la tarea (y los archivos de ejemplo si los hay) y devuelve un JSON estricto con estas claves exactas:
-{
-  "summary": "Resumen claro en 2-4 frases de todo lo que pide la tarea.",
-  "checklist": ["Punto concreto 1 que hay que hacer", "Punto concreto 2", "..."],
-  "detected_format_key": "una sola clave exacta entre: ensayo | preguntas | informe | esquema | presentacion | personalizado",
-  "detected_format_label": "Nombre descriptivo del formato que pide la tarea (ej: Preguntas cortas de desarrollo, Ensayo argumentativo, Informe técnico...)",
-  "detected_questions": ["Pregunta o apartado 1 detectado (si hay)", "..."],
-  "suggested_min_words": null o entero si el enunciado indica mínimo de palabras,
-  "suggested_max_words": null o entero si el enunciado indica máximo de palabras,
-  "example_notes": "Si hay archivo de ejemplo, explica brevemente su estilo, estructura y formato; si no hay ejemplo, cadena vacía."
-}
-Responde ÚNICAMENTE con el JSON válido."""
+    parts: list[dict] = []
+    for f in req.files[:8]:
+        parts.extend(_file_to_gemini_parts(f, "PRESENTACIÓN CANVA DE EJEMPLO"))
+    if req.pasted_text.strip():
+        parts.append({"text": f"[CONTENIDO PEGADO DEL CANVA]\n{req.pasted_text.strip()[:25000]}"})
+    if url_text:
+        parts.append({"text": f"[INFORMACIÓN EXTRAÍDA DEL ENLACE ({req.canva_url.strip()})]\n{url_text}"})
 
-    parts = _build_task_parts(
-        req.files,
-        req.example_files,
-        req.extra_text,
-        "Analiza la tarea completa, resume todo lo que hay que hacer y detecta el formato esperado.",
-    )
+    sys_prompt = """Eres un diseñador experto en Canva y analista editorial.
+Analiza a fondo la presentación de Canva proporcionada (sus PDFs, imágenes/capturas, diapositivas PPTX o texto) y extrae su plantilla de estilo para poder crear otra presentación nueva sobre cualquier tema imitando exactamente este Canva.
+
+Devuelve ÚNICAMENTE un JSON válido con estas claves exactas:
+{
+  "style_summary": "Resumen claro en 2-4 frases del estilo general, ritmo, enfoque pedagógico/visual y tono de esta presentación de Canva.",
+  "visual_theme": "Descripción precisa de colores dominantes, tipo de fondo, tipografía, uso de columnas/tarjetas/viñetas/datos grandes e iconografía vista en el Canva.",
+  "slide_structure": ["Pág 1: tipo de diseño y función (ej. Portada minimalista con título centrado y foto de fondo)", "Pág 2: ..."],
+  "tone_and_writing": "Cómo están escritos los títulos y textos (frases cortas, preguntas, datos en negrita, tono cercano o formal).",
+  "detected_pages": entero con el número aproximado de páginas vistas o null,
+  "suggested_min_words": entero mínimo recomendado por diapositiva según la densidad vista o null,
+  "suggested_max_words": entero máximo recomendado por diapositiva según la densidad vista o null,
+  "prompt_blueprint": "Instrucciones concretas y accionables (en un bloque corto) para que el generador recree fielmente este mismo formato, densidad de palabras y estilo visual de Canva en un tema nuevo."
+}"""
+
+    parts.append({"text": "Analiza este ejemplo de Canva en detalle y devuelve el JSON."})
 
     timeout = httpx.Timeout(connect=10.0, read=90.0, write=30.0, pool=10.0)
     async with httpx.AsyncClient(timeout=timeout) as client:
@@ -1516,160 +1604,24 @@ Responde ÚNICAMENTE con el JSON válido."""
                 "systemInstruction": {"parts": [{"text": sys_prompt}]},
                 "contents": [{"role": "user", "parts": parts}],
                 "generationConfig": {
-                    "temperature": 0.2,
+                    "temperature": 0.25,
                     "responseMimeType": "application/json",
                 },
             },
         )
         if resp.status_code != 200:
-            raise HTTPException(status_code=502, detail=f"Error analizando tarea ({resp.status_code}): {resp.text[:250]}")
+            raise HTTPException(status_code=502, detail=f"Error analizando el Canva ({resp.status_code}): {resp.text[:250]}")
 
     raw_json = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "{}")
     try:
         parsed = json.loads(raw_json)
     except Exception:
         m = re.search(r"\{.*\}", raw_json, re.DOTALL)
-        parsed = json.loads(m.group(0)) if m else {"summary": raw_json, "checklist": [], "detected_format_key": "auto"}
+        parsed = json.loads(m.group(0)) if m else {"style_summary": raw_json, "slide_structure": [], "prompt_blueprint": raw_json}
 
-    valid_keys = {"ensayo", "preguntas", "informe", "esquema", "presentacion", "personalizado"}
-    if parsed.get("detected_format_key") not in valid_keys:
-        parsed["detected_format_key"] = "informe"
+    if url_warning:
+        parsed["warning"] = url_warning
     return parsed
-
-
-@app.post("/api/task/solve")
-async def solve_task_stream(req: TaskSolveRequest) -> StreamingResponse:
-    if not req.files and not req.extra_text.strip() and not req.analysis_summary.strip():
-        raise HTTPException(status_code=400, detail="Falta el contenido de la tarea para resolverla.")
-
-    if req.min_words is not None and req.min_words <= 0:
-        req.min_words = None
-    if req.max_words is not None and req.max_words <= 0:
-        req.max_words = None
-
-    async def _stream() -> AsyncIterator[str]:
-        try:
-            api_key = _get_api_key()
-            model = _resolve_model(None)
-        except Exception as exc:
-            yield _sse("error", {"error": str(exc)})
-            return
-
-        if req.output_format == "personalizado" and req.custom_format.strip():
-            fmt_desc = f"Formato personalizado pedido por el usuario: {req.custom_format.strip()}"
-        else:
-            fmt_desc = TASK_FORMAT_DESCRIPTIONS.get(req.output_format, TASK_FORMAT_DESCRIPTIONS["auto"])
-
-        word_rule = ""
-        if req.min_words and req.max_words:
-            lo, hi = min(req.min_words, req.max_words), max(req.min_words, req.max_words)
-            word_rule = f"\nEXTENSIÓN OBLIGATORIA: Entre {lo} y {hi} palabras."
-        elif req.min_words:
-            word_rule = f"\nEXTENSIÓN OBLIGATORIA: Mínimo {req.min_words} palabras."
-        elif req.max_words:
-            word_rule = f"\nEXTENSIÓN OBLIGATORIA: Máximo {req.max_words} palabras."
-
-        example_rule = (
-            "\nARCHIVO DE EJEMPLO: Imita fielmente la estructura, el tono, el nivel y la forma de presentar las respuestas del archivo de ejemplo adjunto (sin copiar su contenido literal si es de otro tema)."
-            if (req.example_files and req.follow_example)
-            else ""
-        )
-
-        human_rule = (
-            "\nESTILO HUMANO ANTI-DETECCIÓN: Escribe como un estudiante o persona real. Alterna frases muy cortas (3-6 palabras) con frases largas y explicadas (20-30 palabras). Cero clichés de IA ('cabe destacar', 'en conclusión', 'fundamental', 'crucial', 'panorama', 'entramado', 'potenciar', 'en el vertiginoso mundo actual', 'asimismo', 'no obstante', 'guiones largos —')."
-            if req.humanize_output
-            else ""
-        )
-
-        analysis_ctx = (
-            f"\nRESUMEN PREVIO DETECTADO DE LO QUE HAY QUE HACER:\n{req.analysis_summary.strip()}\n"
-            if req.analysis_summary.strip()
-            else ""
-        )
-
-        sys_prompt = f"""Eres un estudiante brillante y redactor humano realizando una tarea completa en español a partir de los archivos proporcionados.
-
-FORMATO DE ENTREGA OBLIGATORIO:
-{fmt_desc}{word_rule}{example_rule}{human_rule}{analysis_ctx}
-
-Responde directamente con el trabajo o respuestas terminadas y listas para entregar, cumpliendo TODOS los puntos que pide el enunciado. Sin saludos ni frases como 'Aquí tienes la tarea'."""
-
-        parts = _build_task_parts(
-            req.files,
-            req.example_files,
-            req.extra_text,
-            "Realiza ahora la tarea completa siguiendo el formato indicado.",
-        )
-
-        url = f"{GEMINI_API_BASE}/models/{model}:streamGenerateContent?alt=sse"
-        payload = {
-            "systemInstruction": {"parts": [{"text": sys_prompt}]},
-            "contents": [{"role": "user", "parts": parts}],
-            "generationConfig": {"temperature": 0.85 if req.humanize_output else 0.5, "topP": 0.95},
-        }
-        headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-
-        yield _sse("meta", {"model": model})
-        raw_out = ""
-        timeout = httpx.Timeout(connect=10.0, read=120.0, write=30.0, pool=10.0)
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            try:
-                async with client.stream("POST", url, json=payload, headers=headers) as resp:
-                    if resp.status_code != 200:
-                        body = await resp.aread()
-                        yield _sse("error", {"error": f"Error Gemini ({resp.status_code}): {body.decode('utf-8', 'replace')}"})
-                        return
-                    async for raw_line in resp.aiter_lines():
-                        line = raw_line.strip()
-                        if not line.startswith("data:"):
-                            continue
-                        dstr = line[5:].strip()
-                        if not dstr or dstr == "[DONE]":
-                            continue
-                        try:
-                            chunk = json.loads(dstr)
-                        except json.JSONDecodeError:
-                            continue
-                        for cand in chunk.get("candidates", []):
-                            for p in cand.get("content", {}).get("parts", []):
-                                txt = p.get("text", "")
-                                if txt:
-                                    raw_out += txt
-                                    yield _sse("token", {"token": txt})
-            except Exception as exc:
-                yield _sse("error", {"error": f"Error conectando con Gemini: {exc}"})
-                return
-
-        final_out = raw_out.strip()
-        if req.humanize_output:
-            # En formatos estructurados (preguntas/esquema/presentacion), limpiar clichés sin fusionar preguntas con respuestas;
-            # en ensayo o formato continuo, aplicar ruptura completa de simetría.
-            is_continuous = req.output_format in {"ensayo", "auto"}
-            final_out = postprocess_text(
-                final_out,
-                imperfection_level=1,
-                break_symmetry=is_continuous,
-                remove_robotic_words=True,
-                professor_requirements=req.extra_text,
-                target_ai_pct=10,
-                seed=random.randint(1, 999999),
-            )
-
-        yield _sse("done", {
-            "final_text": final_out,
-            "after": analyze_ai_signals(final_out),
-            "model": model,
-        })
-
-    return StreamingResponse(
-        _stream(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
 
 
 if __name__ == "__main__":
