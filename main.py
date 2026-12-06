@@ -229,10 +229,10 @@ class HumanizeRequest(BaseModel):
     tone: str = Field(default="casual")
     custom_tone: str = Field(default="")
     professor_requirements: str = Field(default="")
-    target_ai_pct: int = Field(default=10, ge=0, le=70)
-    min_words: int | None = Field(default=None, ge=5, le=50000)
-    max_words: int | None = Field(default=None, ge=5, le=50000)
-    imperfection_level: int = Field(default=1, ge=0, le=3)
+    target_ai_pct: int = Field(default=10)
+    min_words: int | None = None
+    max_words: int | None = None
+    imperfection_level: int = Field(default=1)
     break_symmetry: bool = Field(default=True)
     remove_robotic_words: bool = Field(default=True)
     ultra_fast: bool = Field(default=False)
@@ -898,13 +898,13 @@ PRESENTATION_STANDARDS: dict[str, str] = {
 
 class PresentationRequest(BaseModel):
     topic: str = Field(..., min_length=1)
-    num_pages: int = Field(default=8, ge=2, le=30)
+    num_pages: int | None = 8
     standard: str = Field(default="estandar")
     custom_standard: str = Field(default="")
     audience_level: str = Field(default="")
     requirements: str = Field(default="")
-    min_words_per_slide: int | None = Field(default=None, ge=5, le=10000)
-    max_words_per_slide: int | None = Field(default=None, ge=5, le=10000)
+    min_words_per_slide: int | None = None
+    max_words_per_slide: int | None = None
     include_notes: bool = Field(default=True)
     include_canva_tips: bool = Field(default=True)
     humanize_copy: bool = Field(default=True)
@@ -1206,6 +1206,12 @@ async def detect_ai(req: DetectRequest) -> dict:
 async def humanize_stream(req: HumanizeRequest) -> StreamingResponse:
     if req.tone not in TONE_INSTRUCTIONS:
         req.tone = "casual"
+    req.target_ai_pct = max(0, min(70, req.target_ai_pct))
+    req.imperfection_level = max(0, min(3, req.imperfection_level))
+    if req.min_words is not None and req.min_words <= 0:
+        req.min_words = None
+    if req.max_words is not None and req.max_words <= 0:
+        req.max_words = None
     return StreamingResponse(
         stream_two_pass_humanization(req),
         media_type="text/event-stream",
@@ -1221,6 +1227,11 @@ async def humanize_stream(req: HumanizeRequest) -> StreamingResponse:
 async def presentation_stream(req: PresentationRequest) -> StreamingResponse:
     if req.standard not in PRESENTATION_STANDARDS:
         req.standard = "estandar"
+    req.num_pages = max(1, min(50, req.num_pages or 8))
+    if req.min_words_per_slide is not None and req.min_words_per_slide <= 0:
+        req.min_words_per_slide = None
+    if req.max_words_per_slide is not None and req.max_words_per_slide <= 0:
+        req.max_words_per_slide = None
     return StreamingResponse(
         stream_canva_presentation(req),
         media_type="text/event-stream",

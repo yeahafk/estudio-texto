@@ -252,6 +252,15 @@ class TestHumanizadorPro(unittest.TestCase):
             self.assertLess(oral_after["ai_probability"], 15)
             self.assertGreater(oral_after["burstiness_cv"], 0.65)
 
+            # Verificar que num_pages=1 y min_words_per_slide=0 no devuelven 422
+            with httpx.Client(timeout=60.0) as client:
+                with client.stream(
+                    "POST",
+                    "http://127.0.0.1:8009/api/presentation",
+                    json={"topic": "Tema breve", "num_pages": 1, "min_words_per_slide": 0},
+                ) as edge_resp:
+                    self.assertEqual(edge_resp.status_code, 200)
+
             # Probar generación de imagen por diapositiva (/api/slide_image)
             with httpx.Client(timeout=60.0) as client:
                 r_img = client.post(

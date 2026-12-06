@@ -425,8 +425,8 @@
               <input
                 id="presPages"
                 type="number"
-                min="2"
-                max="30"
+                min="1"
+                max="50"
                 value="8"
                 class="w-18 bg-zinc-50/80 border border-zinc-200 rounded-xl px-3 py-2 text-sm font-semibold tabular-nums text-zinc-900 focus:bg-white focus:outline-none focus:border-zinc-500"
               />
@@ -864,7 +864,7 @@
       const v = $(id).value.trim();
       if (!v) return null;
       const n = parseInt(v, 10);
-      return Number.isFinite(n) ? n : null;
+      return Number.isFinite(n) && n > 0 ? n : null;
     }
 
     async function runHumanize(customSeed = null) {
@@ -944,7 +944,10 @@
           }),
         });
 
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const errTxt = await res.text().catch(() => '');
+          throw new Error(`HTTP ${res.status}${errTxt ? ': ' + errTxt.slice(0, 120) : ''}`);
+        }
 
         const reader = res.body.getReader();
         const decoder = new TextDecoder('utf-8');
@@ -1175,7 +1178,7 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
     }
 
     function syncPageChips(val) {
-      const n = Math.max(2, Math.min(30, parseInt(val || '8', 10)));
+      const n = Math.max(1, Math.min(50, parseInt(val || '8', 10)));
       $('presPages').value = n;
       document.querySelectorAll('.page-chip').forEach((c) => {
         const active = parseInt(c.dataset.pages, 10) === n;
@@ -1352,7 +1355,10 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
               canva_design: s.canva_design,
             }),
           });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!res.ok) {
+          const errTxt = await res.text().catch(() => '');
+          throw new Error(`HTTP ${res.status}${errTxt ? ': ' + errTxt.slice(0, 120) : ''}`);
+        }
           data = await res.json();
         }
 
@@ -1418,7 +1424,8 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
       if (presAbort) presAbort.abort();
       presAbort = new AbortController();
 
-      const numPages = parseInt($('presPages').value || '8', 10);
+      const rawPages = parseInt($('presPages').value || '8', 10);
+      const numPages = Number.isFinite(rawPages) && rawPages >= 1 ? Math.min(50, rawPages) : 8;
       const minW = parseOptionalInt('presMinWords');
       const maxW = parseOptionalInt('presMaxWords');
 
@@ -1496,7 +1503,10 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
           }),
         });
 
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const errTxt = await res.text().catch(() => '');
+          throw new Error(`HTTP ${res.status}${errTxt ? ': ' + errTxt.slice(0, 120) : ''}`);
+        }
 
         const reader = res.body.getReader();
         const decoder = new TextDecoder('utf-8');
