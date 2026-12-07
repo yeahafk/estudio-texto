@@ -854,48 +854,77 @@ async def _iter_gemini_tokens(
 
         mid_stream_retry = False
         async with client.stream("POST", url, json=cur_payload, headers=headers) as resp:
-            if resp.status_code in (429, 503, 404) and attempt < len(fallback_models) - 1:
+            if resp.status_code in (429, 503, 404):
                 await resp.aread()
-                retry_after = resp.headers.get("Retry-After", "").strip()
-                wait_s = float(retry_after) if retry_after.isdigit() else 2.2 * (attempt + 1)
-                await asyncio.sleep(min(wait_s, 10.0))
-                continue
-            if resp.status_code != 200:
+                if attempt < len(fallback_models) - 1:
+                    retry_after = resp.headers.get("Retry-After", "").strip()
+                    wait_s = float(retry_after) if retry_after.isdigit() else 2.2 * (attempt + 1)
+                    await asyncio.sleep(min(wait_s, 10.0))
+                    continue
+                mid_stream_retry = True
+            elif resp.status_code != 200:
                 body = await resp.aread()
                 raise RuntimeError(f"Error Gemini ({resp.status_code}): {body.decode('utf-8', 'replace')}")
 
-            async for raw_line in resp.aiter_lines():
-                line = raw_line.strip()
-                if not line or not line.startswith("data:"):
-                    continue
-                data_str = line[5:].strip()
-                if not data_str or data_str == "[DONE]":
-                    continue
-                try:
-                    chunk = json.loads(data_str)
-                except json.JSONDecodeError:
-                    continue
+            if not mid_stream_retry:
+                async for raw_line in resp.aiter_lines():
+                    line = raw_line.strip()
+                    if not line or not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if not data_str or data_str == "[DONE]":
+                        continue
+                    try:
+                        chunk = json.loads(data_str)
+                    except json.JSONDecodeError:
+                        continue
 
-                if "error" in chunk:
-                    err = chunk["error"] or {}
-                    code = err.get("code")
-                    msg = err.get("message", "Error en stream de Gemini")
-                    if code in (429, 503) and attempt < len(fallback_models) - 1:
-                        mid_stream_retry = True
-                        break
-                    raise RuntimeError(f"Error Gemini ({code}): {msg}")
+                    if "error" in chunk:
+                        err = chunk["error"] or {}
+                        code = err.get("code")
+                        msg = err.get("message", "Error en stream de Gemini")
+                        if code in (429, 503):
+                            mid_stream_retry = True
+                            break
+                        raise RuntimeError(f"Error Gemini ({code}): {msg}")
 
-                for cand in chunk.get("candidates", []):
-                    cparts = cand.get("content", {}).get("parts", [])
-                    for part in cparts:
-                        txt = part.get("text", "")
-                        if txt:
-                            emitted_so_far += txt
-                            yield txt
+                    for cand in chunk.get("candidates", []):
+                        cparts = cand.get("content", {}).get("parts", [])
+                        for part in cparts:
+                            txt = part.get("text", "")
+                            if txt:
+                                emitted_so_far += txt
+                                yield txt
 
         if mid_stream_retry:
-            await asyncio.sleep(2.2 * (attempt + 1))
-            continue
+            if attempt < len(fallback_models) - 1:
+                await asyncio.sleep(2.2 * (attempt + 1))
+                continue
+            # Último respaldo sin streaming (:generateContent) por si streamGenerateContent sufre 503
+            fb_parts = list(extra_parts) if extra_parts else []
+            if emitted_so_far:
+                fb_parts.append({
+                    "text": (
+                        f"{user_prompt}\n\n"
+                        f"[Ya llevas escrito este fragmento; continúa EXACTAMENTE desde la última palabra sin repetir nada anterior]:\n"
+                        f"{emitted_so_far[-1500:]}"
+                    )
+                })
+            else:
+                fb_parts.append({"text": user_prompt})
+            fb_resp = await _post_gemini_json(
+                client,
+                model,
+                api_key,
+                {**payload, "contents": [{"role": "user", "parts": fb_parts}]},
+                pace_seconds=1.5,
+            )
+            if fb_resp.status_code == 200:
+                fb_txt = fb_resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                if fb_txt:
+                    yield fb_txt
+                    return
+            raise RuntimeError(f"Error Gemini ({fb_resp.status_code}): {fb_resp.text[:250]}")
         return
 
 
@@ -1028,6 +1057,7 @@ class PresentationRequest(BaseModel):
     standard: str = Field(default="estandar")
     custom_standard: str = Field(default="")
     audience_level: str = Field(default="")
+    author_name: str = Field(default="")
     requirements: str = Field(default="")
     canva_example_analysis: str = Field(default="")
     visual_theme: dict | None = None
@@ -1085,7 +1115,8 @@ def build_presentation_system_prompt(req: PresentationRequest) -> str:
     else:
         std_desc = PRESENTATION_STANDARDS.get(req.standard, PRESENTATION_STANDARDS["estandar"])
 
-    audience_line = f"\nPúblico / Nivel: {req.audience_level.strip()}" if req.audience_level.strip() else ""
+    audience_line = f"\nPúblico / Nivel / Curso: {req.audience_level.strip()}" if req.audience_level.strip() else ""
+    author_line = f"\nAutor / Nombre del estudiante o ponente (ponlo debajo en la portada): {req.author_name.strip()}" if req.author_name.strip() else ""
     req_block = (
         f"\nREQUISITOS Y CONTENIDO QUE DEBE INCLUIR:\n{req.requirements.strip()}\n"
         if req.requirements.strip()
@@ -1136,12 +1167,13 @@ Tu trabajo es crear el contenido y la composición visual lista para nuestro edi
 Si el usuario adjunta archivos para sacar información, extrae de ahí los datos clave. Si adjunta archivos para basarse, imita su enfoque, estructura o estilo.
 
 ESTÁNDAR ELEGIDO:
-{std_desc}{audience_line}{req_block}{canva_ref_block}{theme_block}
+{std_desc}{audience_line}{author_line}{req_block}{canva_ref_block}{theme_block}
 
 REGLAS PARA CANVA (ESTRICTO):
 1. TÍTULO Y TEXTO EN PANTALLA: En cada página pon primero un título corto (máx. 6 palabras), subtítulo breve (opcional, máx. 10 palabras) y luego el texto. {slide_word_rule}
 {style_rule}
-3. ESTRUCTURA EXACTA POR CADA PÁGINA (usa exactamente estas etiquetas sin markdown extra ni asteriscos en las etiquetas):
+3. PORTADA LIMPIA EN LA PÁGINA 1 (`LAYOUT_CANVA: cover`): La página 1 es SOLO PORTADA. Pon un título corto y potente, un subtítulo muy breve opcional (máx. 8 palabras), y en `ETIQUETA:` el curso/autor si se han indicado. PROHIBIDO escribir párrafos largos o textos de bienvenida en `TEXTO_CANVA` de la página 1 (pon solo curso/autor o máx. 5 palabras; todo el contenido desarrollado empieza en la página 2).
+4. ESTRUCTURA EXACTA POR CADA PÁGINA (usa exactamente estas etiquetas sin markdown extra ni asteriscos en las etiquetas):
 ===PAGINA X===
 TITULO: <título corto para Canva>
 SUBTITULO: <subtítulo breve o vacío>
@@ -1568,7 +1600,7 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
             pass
 
         # 2. Intentar generación nativa en Gemini Image (sin reintentos largos si no hay cuota gratuita)
-        for img_model in ("gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"):
+        for img_model in ("gemini-3.1-flash-image", "gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"):
             try:
                 ir = await client.post(
                     f"{GEMINI_API_BASE}/models/{img_model}:generateContent",
@@ -1577,7 +1609,7 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
                         "contents": [{"parts": [{"text": visual_prompt}]}],
                         "generationConfig": {"responseModalities": ["IMAGE"]},
                     },
-                    timeout=12.0,
+                    timeout=16.0,
                 )
                 if ir.status_code == 200:
                     for part in ir.json().get("candidates", [{}])[0].get("content", {}).get("parts", []):
@@ -1596,7 +1628,11 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
         encoded = quote(visual_prompt, safe="")
         poll_url = f"https://image.pollinations.ai/prompt/{encoded}?width=1024&height=576&nologo=true&seed={seed}"
         try:
-            pr = await client.get(poll_url, timeout=22.0)
+            pr = await client.get(
+                poll_url,
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=18.0,
+            )
             if pr.status_code == 200 and pr.headers.get("content-type", "").startswith("image/") and len(pr.content) > 2000:
                 mime = pr.headers["content-type"].split(";")[0].strip()
                 b64 = base64.b64encode(pr.content).decode("ascii")
@@ -1639,7 +1675,32 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
         except Exception:
             pass
 
-    raise HTTPException(status_code=502, detail="No se pudo generar la imagen en este momento.")
+    # 5. Garantía 100% sin fallo: ilustración SVG editorial 16:9 generada en servidor
+    palettes = [
+        ("#0f172a", "#1e293b", "#38bdf8"),
+        ("#1c1917", "#292524", "#f59e0b"),
+        ("#132a1e", "#1e3f2d", "#34d399"),
+        ("#1e1b4b", "#312e81", "#a78bfa"),
+    ]
+    c_bg, c_mid, c_acc = palettes[seed % len(palettes)]
+    svg_fallback = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 576" width="1024" height="576">'
+        f'<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+        f'<stop offset="0%" stop-color="{c_mid}"/><stop offset="100%" stop-color="{c_bg}"/></linearGradient></defs>'
+        f'<rect width="1024" height="576" fill="url(#g)"/>'
+        f'<circle cx="770" cy="145" r="185" fill="{c_acc}" fill-opacity="0.24"/>'
+        f'<circle cx="240" cy="450" r="230" fill="{c_acc}" fill-opacity="0.14"/>'
+        f'<rect x="130" y="110" width="764" height="356" rx="34" fill="{c_acc}" fill-opacity="0.08" stroke="{c_acc}" stroke-opacity="0.38" stroke-width="3"/>'
+        f'<path d="M180 410 L380 250 L540 345 L725 185 L848 310 L848 430 L180 430 Z" fill="{c_acc}" fill-opacity="0.30"/>'
+        f'<circle cx="320" cy="215" r="44" fill="{c_acc}" fill-opacity="0.75"/>'
+        f'</svg>'
+    )
+    b64_fb = base64.b64encode(svg_fallback.encode("utf-8")).decode("ascii")
+    return {
+        "image_data_url": f"data:image/svg+xml;base64,{b64_fb}",
+        "prompt": visual_prompt,
+        "mime": "image/svg+xml",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1922,6 +1983,7 @@ class PresentationChatRequest(BaseModel):
     standard: str = Field(default="estandar")
     custom_standard: str = Field(default="")
     audience_level: str = Field(default="")
+    author_name: str = Field(default="")
     requirements: str = Field(default="")
     min_words_per_slide: int | None = None
     max_words_per_slide: int | None = None
@@ -2024,6 +2086,7 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
         f"- Mínimo de palabras por página: {req.min_words_per_slide if req.min_words_per_slide is not None else '(no indicado)'}\n"
         f"- Máximo de palabras por página: {req.max_words_per_slide if req.max_words_per_slide is not None else '(no indicado)'}\n"
         f"- Público/curso: {req.audience_level or '(no indicado)'}\n"
+        f"- Nombre del autor: {req.author_name or '(no indicado)'}\n"
         f"- Requisitos/rúbrica: {req.requirements or '(ninguno)'}\n"
         f"- Archivos para sacar información: {info_names}\n"
         f"- Archivos para basarse: {base_names}\n"

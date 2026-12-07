@@ -535,17 +535,27 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div class="lg:col-span-4 space-y-1.5">
+          <div class="lg:col-span-3 space-y-1.5">
             <label for="presAudience" class="block text-xs font-medium text-zinc-700">Curso, asignatura o público (opcional)</label>
             <input
               id="presAudience"
               type="text"
-              placeholder="Ej: 4º ESO Historia / Exposición de 5 min"
+              placeholder="Ej: 4º ESO Historia"
               class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500 transition"
             />
           </div>
 
-          <div class="lg:col-span-8 space-y-1.5">
+          <div class="lg:col-span-3 space-y-1.5">
+            <label for="presAuthor" class="block text-xs font-medium text-zinc-700">Tu nombre / autor (opcional)</label>
+            <input
+              id="presAuthor"
+              type="text"
+              placeholder="Ej: Lucía Gómez"
+              class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500 transition"
+            />
+          </div>
+
+          <div class="lg:col-span-6 space-y-1.5">
             <label for="presReq" class="block text-xs font-medium text-zinc-700">
               Todo lo que necesitas incluir (rúbrica, apartados, apuntes o datos)
             </label>
@@ -1599,6 +1609,7 @@
         subtitle: (s && s.subtitle) || '',
         layout,
         kicker: (s && s.kicker) ? String(s.kicker).trim() : '',
+        author: (s && s.author) ? String(s.author).trim() : (prev && prev.author ? prev.author : ''),
         palette,
         canva_text: (s && s.canva_text) || '',
         speaker_notes: (s && s.speaker_notes) || '',
@@ -1687,31 +1698,42 @@
       const titleStyle = `transform: translate(${pos.title.x}px, ${pos.title.y}px);`;
       const bodyStyle = `transform: translate(${pos.body.x}px, ${pos.body.y}px);`;
       const imgStyle = `transform: translate(${pos.img.x}px, ${pos.img.y}px);`;
+      const noMidWord = 'word-break:normal;overflow-wrap:normal;hyphens:none;';
 
       const kickerHtml = (s.kicker || (s.layout === 'big-stat' ? '01' : ''))
-        ? `<div ${ce} data-edit-field="kicker" class="inline-block px-2.5 py-0.5 rounded-full uppercase tracking-widest font-bold ${compact ? 'text-[7px]' : 'text-[10px] sm:text-xs'} outline-none" style="background:${hexToRgba(th.accent, 0.16)};color:${th.accent};border:1px solid ${hexToRgba(th.accent, 0.35)}">${escapeHtml(s.kicker || 'DESTACADO')}</div>`
+        ? `<div ${ce} data-edit-field="kicker" data-fit-sub="1" class="inline-block px-2.5 py-0.5 rounded-full uppercase tracking-widest font-bold ${compact ? 'text-[6px]' : 'text-[10px] sm:text-xs'} outline-none" style="background:${hexToRgba(th.accent, 0.16)};color:${th.accent};border:1px solid ${hexToRgba(th.accent, 0.35)}">${escapeHtml(s.kicker || 'DESTACADO')}</div>`
         : '';
 
       const subtitleHtml = s.subtitle || interactive
-        ? `<p ${ce} data-edit-field="subtitle" class="${compact ? 'text-[8px]' : 'text-xs sm:text-sm'} leading-snug outline-none ${!s.subtitle && interactive ? 'opacity-45' : ''}" style="color:${th.muted}">${escapeHtml(s.subtitle || (interactive ? 'Clic para añadir subtítulo' : ''))}</p>`
+        ? `<p ${ce} data-edit-field="subtitle" data-fit-sub="1" class="${compact ? 'text-[7px]' : 'text-xs sm:text-sm'} leading-snug outline-none ${!s.subtitle && interactive ? 'opacity-45' : ''}" style="color:${th.muted}">${escapeHtml(s.subtitle || (interactive ? 'Clic para añadir subtítulo' : ''))}</p>`
         : '';
+
+      // Portada limpia: curso y nombre de la persona debajo del título grande, sin bloque de párrafos
+      const authorVal = (s.author || ($('presAuthor') ? $('presAuthor').value.trim() : '') || '').trim();
+      const audienceVal = ($('presAudience') ? $('presAudience').value.trim() : '').trim();
+      const coverMetaText = [s.kicker || audienceVal, authorVal].filter(Boolean).join('  ·  ');
+
+      // Margen de seguridad mínimo (% de página) garantizado para que nada toque bordes ni número de página
+      const safePad = compact ? 'padding: 6% 7% 9.5% 7%;' : 'padding: 6.5% 7.5% 9.5% 7.5%;';
 
       let innerHtml = '';
       if (s.layout === 'cover') {
         innerHtml = `
           ${imgSrc ? `<img src="${imgSrc}" alt="" class="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none" />` : ''}
-          <div class="relative z-10 h-full flex flex-col items-center justify-center text-center ${compact ? 'px-4 gap-1' : 'px-8 sm:px-14 gap-3'}">
-            <div data-drag-target="title" class="${dragCls} max-w-2xl space-y-2.5" style="${titleStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
+          <div class="canva-safe-box relative z-10 w-full h-full flex flex-col items-center justify-center text-center overflow-hidden ${compact ? 'gap-1' : 'gap-3'}" style="${safePad}">
+            <div data-drag-target="title" class="${dragCls} w-full max-w-[92%] space-y-2.5" style="${titleStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
               ${handleTag('title', 'Mover título')}
-              ${kickerHtml}
-              <h2 ${ce} data-edit-field="title" class="font-bold leading-tight outline-none ${compact ? 'text-xs' : 'text-2xl sm:text-4xl'}" style="font-family:${fp.h};color:${th.text}">${escapeHtml(s.title)}</h2>
-              <div class="mx-auto ${compact ? 'w-6 h-0.5' : 'w-14 h-1'} rounded-full" style="background:${th.accent}"></div>
-              ${subtitleHtml}
+              <h2 ${ce} data-edit-field="title" data-fit-heading="1" class="font-extrabold leading-[1.08] outline-none ${compact ? 'text-xs' : 'text-2xl sm:text-5xl'}" style="font-family:${fp.h};color:${th.text};${noMidWord}">${escapeHtml(s.title)}</h2>
+              <div class="mx-auto ${compact ? 'w-6 h-0.5' : 'w-16 h-1'} rounded-full" style="background:${th.accent}"></div>
+              ${s.subtitle ? `<p ${ce} data-edit-field="subtitle" data-fit-sub="1" class="outline-none ${compact ? 'text-[7px]' : 'text-xs sm:text-base'} font-medium leading-snug" style="color:${th.muted}">${escapeHtml(s.subtitle)}</p>` : ''}
             </div>
-            ${s.canva_text ? `
-              <div data-drag-target="body" class="${dragCls} max-w-xl" style="${bodyStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
-                ${handleTag('body', 'Mover texto')}
-                <div ${ce} data-edit-field="canva_text" class="whitespace-pre-line outline-none ${compact ? 'text-[7px]' : 'text-xs sm:text-sm leading-relaxed'}" style="color:${th.muted}">${escapeHtml(s.canva_text)}</div>
+            ${(coverMetaText || interactive) ? `
+              <div data-drag-target="body" class="${dragCls} max-w-[85%] ${compact ? 'pt-0.5' : 'pt-2'}" style="${bodyStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
+                ${handleTag('body', 'Mover curso/autor')}
+                <div class="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1 rounded-full" style="background:${hexToRgba(th.accent, 0.14)};border:1px solid ${hexToRgba(th.accent, 0.35)}">
+                  <span ${ce} data-edit-field="kicker" data-fit-sub="1" class="outline-none uppercase tracking-wider font-bold ${compact ? 'text-[6px]' : 'text-[11px] sm:text-xs'}" style="color:${th.accent}">${escapeHtml(s.kicker || audienceVal || (interactive ? 'Curso / Asignatura' : ''))}</span>
+                  ${authorVal ? `<span class="opacity-45 ${compact ? 'text-[6px]' : 'text-xs'}" style="color:${th.accent}">·</span><span data-fit-sub="1" class="font-semibold ${compact ? 'text-[6px]' : 'text-[11px] sm:text-xs'}" style="color:${th.text}">${escapeHtml(authorVal)}</span>` : ''}
+                </div>
               </div>
             ` : ''}
           </div>
@@ -1719,36 +1741,36 @@
       } else if (s.layout === 'big-stat') {
         const bigToken = (s.kicker || items[0] || String(s.page)).slice(0, 14);
         innerHtml = `
-          <div class="relative z-10 h-full grid grid-cols-12 items-center ${compact ? 'p-3 gap-2' : 'p-6 sm:p-10 gap-6'}">
-            <div data-drag-target="title" class="${dragCls} col-span-5 rounded-2xl flex flex-col justify-center ${compact ? 'p-2' : 'p-5 sm:p-6'} h-4/5" style="${titleStyle}background:${th.surface};border:1px solid ${hexToRgba(th.accent, 0.3)};outline-color:${hexToRgba(th.accent, 0.6)}">
+          <div class="canva-safe-box relative z-10 w-full h-full grid grid-cols-12 items-center min-h-0 overflow-hidden ${compact ? 'gap-2' : 'gap-5'}" style="${safePad}">
+            <div data-drag-target="title" class="${dragCls} col-span-5 rounded-2xl flex flex-col justify-center min-h-0 overflow-hidden ${compact ? 'p-2' : 'p-4 sm:p-6'} h-[84%]" style="${titleStyle}background:${th.surface};border:1px solid ${hexToRgba(th.accent, 0.3)};outline-color:${hexToRgba(th.accent, 0.6)}">
               ${handleTag('title', 'Mover dato')}
-              <div ${ce} data-edit-field="kicker" class="font-extrabold tracking-tight leading-none outline-none ${compact ? 'text-base' : 'text-3xl sm:text-5xl'}" style="font-family:${fp.h};color:${th.accent}">${escapeHtml(bigToken)}</div>
-              <div ${ce} data-edit-field="subtitle" class="mt-2 font-medium outline-none ${compact ? 'text-[7px]' : 'text-xs sm:text-sm'}" style="color:${th.muted}">${escapeHtml(s.subtitle || 'Dato clave')}</div>
+              <div ${ce} data-edit-field="kicker" data-fit-heading="1" class="font-extrabold tracking-tight leading-none outline-none ${compact ? 'text-base' : 'text-3xl sm:text-5xl'}" style="font-family:${fp.h};color:${th.accent};${noMidWord}">${escapeHtml(bigToken)}</div>
+              <div ${ce} data-edit-field="subtitle" data-fit-sub="1" class="mt-2 font-medium outline-none ${compact ? 'text-[6px]' : 'text-xs sm:text-sm'}" style="color:${th.muted}">${escapeHtml(s.subtitle || 'Dato clave')}</div>
             </div>
-            <div data-drag-target="body" class="${dragCls} col-span-7 space-y-2.5" style="${bodyStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
+            <div data-drag-target="body" class="${dragCls} col-span-7 min-h-0 max-h-full overflow-hidden space-y-2" style="${bodyStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
               ${handleTag('body', 'Mover texto')}
-              <h2 ${ce} data-edit-field="title" class="font-bold leading-tight outline-none ${compact ? 'text-[10px]' : 'text-xl sm:text-2xl'}" style="font-family:${fp.h};color:${th.text}">${escapeHtml(s.title)}</h2>
-              <div ${ce} data-edit-field="canva_text" class="whitespace-pre-line outline-none ${compact ? 'text-[7px]' : 'text-xs sm:text-sm leading-relaxed'}" style="color:${th.muted}">${escapeHtml(s.canva_text)}</div>
+              <h2 ${ce} data-edit-field="title" data-fit-heading="1" class="font-bold leading-tight outline-none ${compact ? 'text-[9px]' : 'text-xl sm:text-2xl'}" style="font-family:${fp.h};color:${th.text};${noMidWord}">${escapeHtml(s.title)}</h2>
+              <div ${ce} data-edit-field="canva_text" data-fit-body="1" class="whitespace-pre-line outline-none ${compact ? 'text-[6px]' : 'text-xs sm:text-sm leading-relaxed'}" style="color:${th.muted}">${escapeHtml(s.canva_text)}</div>
             </div>
           </div>
         `;
       } else if (s.layout === 'split-image') {
         innerHtml = `
-          <div class="relative z-10 h-full grid grid-cols-12 items-center ${compact ? 'p-3 gap-2' : 'p-6 sm:p-9 gap-5'}">
-            <div data-drag-target="title" class="${dragCls} col-span-7 flex flex-col justify-center ${compact ? 'gap-1' : 'gap-2.5'}" style="${titleStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
+          <div class="canva-safe-box relative z-10 w-full h-full grid grid-cols-12 items-center min-h-0 overflow-hidden ${compact ? 'gap-2' : 'gap-5'}" style="${safePad}">
+            <div data-drag-target="title" class="${dragCls} col-span-7 flex flex-col justify-center min-h-0 max-h-full overflow-hidden ${compact ? 'gap-1' : 'gap-2'}" style="${titleStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
               ${handleTag('title', 'Mover texto')}
               <div>${kickerHtml}</div>
-              <h2 ${ce} data-edit-field="title" class="font-bold leading-tight outline-none ${compact ? 'text-[10px]' : 'text-xl sm:text-3xl'}" style="font-family:${fp.h};color:${th.text}">${escapeHtml(s.title)}</h2>
+              <h2 ${ce} data-edit-field="title" data-fit-heading="1" class="font-bold leading-tight outline-none ${compact ? 'text-[9px]' : 'text-lg sm:text-2xl'}" style="font-family:${fp.h};color:${th.text};${noMidWord}">${escapeHtml(s.title)}</h2>
               ${subtitleHtml}
-              <div ${ce} data-edit-field="canva_text" class="whitespace-pre-line outline-none ${compact ? 'text-[7px]' : 'text-xs sm:text-sm leading-relaxed pt-1'}" style="color:${th.text};opacity:0.9">${escapeHtml(s.canva_text)}</div>
+              <div ${ce} data-edit-field="canva_text" data-fit-body="1" class="whitespace-pre-line outline-none ${compact ? 'text-[6px]' : 'text-xs sm:text-sm leading-relaxed pt-0.5'}" style="color:${th.text};opacity:0.92">${escapeHtml(s.canva_text)}</div>
             </div>
-            <div data-drag-target="img" data-drag-direct="img" class="${dragCls} col-span-5 h-5/6 rounded-2xl overflow-hidden flex items-center justify-center ${interactive ? 'cursor-grab active:cursor-grabbing' : ''}" style="${imgStyle}background:${th.surface};border:1px solid ${hexToRgba(th.text, 0.12)};outline-color:${hexToRgba(th.accent, 0.6)}">
+            <div data-drag-target="img" data-drag-direct="img" data-stage-img-slot="1" class="${dragCls} col-span-5 h-full max-h-[86%] rounded-2xl overflow-hidden flex items-center justify-center ${interactive ? 'cursor-grab active:cursor-grabbing' : ''}" style="${imgStyle}background:${th.surface};border:1px solid ${hexToRgba(th.text, 0.14)};outline-color:${hexToRgba(th.accent, 0.6)}">
               ${handleTag('img', 'Mover imagen')}
               ${imgSrc
                 ? `<img src="${imgSrc}" alt="" class="w-full h-full object-cover pointer-events-none" />`
                 : `<div class="p-3 text-center space-y-2">
-                     <div class="${compact ? 'text-[7px]' : 'text-xs'}" style="color:${th.muted}">Espacio visual 16:9</div>
-                     ${interactive ? `<button type="button" data-stage-gen-img="1" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold" style="background:${th.accent};color:#09090b">Generar imagen IA</button>` : ''}
+                     <div class="${compact ? 'text-[6px]' : 'text-xs'}" style="color:${th.muted}">Espacio visual 16:9</div>
+                     ${interactive ? `<button type="button" data-stage-gen-img="1" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold shadow-xs cursor-pointer" style="background:${th.accent};color:#09090b">Generar imagen IA</button>` : ''}
                    </div>`}
             </div>
           </div>
@@ -1759,38 +1781,38 @@
         const colA = list.slice(0, half);
         const colB = list.slice(half);
         innerHtml = `
-          <div class="relative z-10 h-full flex flex-col justify-between ${compact ? 'p-3 gap-1.5' : 'p-6 sm:p-9 gap-4'}">
-            <div data-drag-target="title" class="${dragCls} space-y-1" style="${titleStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
+          <div class="canva-safe-box relative z-10 w-full h-full flex flex-col justify-between min-h-0 overflow-hidden ${compact ? 'gap-1.5' : 'gap-3'}" style="${safePad}">
+            <div data-drag-target="title" class="${dragCls} shrink-0 space-y-1" style="${titleStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
               ${handleTag('title', 'Mover cabecera')}
               ${kickerHtml}
-              <h2 ${ce} data-edit-field="title" class="font-bold leading-tight outline-none ${compact ? 'text-[10px]' : 'text-xl sm:text-3xl'}" style="font-family:${fp.h};color:${th.text}">${escapeHtml(s.title)}</h2>
+              <h2 ${ce} data-edit-field="title" data-fit-heading="1" class="font-bold leading-tight outline-none ${compact ? 'text-[9px]' : 'text-xl sm:text-2xl'}" style="font-family:${fp.h};color:${th.text};${noMidWord}">${escapeHtml(s.title)}</h2>
               ${subtitleHtml}
             </div>
-            <div data-drag-target="body" class="${dragCls} grid grid-cols-2 ${compact ? 'gap-1.5' : 'gap-4'} flex-1 items-stretch" style="${bodyStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
+            <div data-drag-target="body" class="${dragCls} grid grid-cols-2 min-h-0 ${compact ? 'gap-1.5' : 'gap-3.5'} flex-1 items-stretch overflow-hidden" style="${bodyStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
               ${handleTag('body', 'Mover columnas')}
-              <div class="rounded-2xl ${compact ? 'p-1.5' : 'p-4'} flex flex-col justify-center" style="background:${th.surface};border:1px solid ${hexToRgba(th.text, 0.08)}">
-                <div ${ce} data-edit-field="canva_col_a" class="whitespace-pre-line outline-none ${compact ? 'text-[7px]' : 'text-xs sm:text-sm leading-relaxed'}" style="color:${th.text}">${escapeHtml(colA.join('\n'))}</div>
+              <div class="rounded-2xl min-h-0 overflow-hidden ${compact ? 'p-1.5' : 'p-3.5 sm:p-4'} flex flex-col justify-center" style="background:${th.surface};border:1px solid ${hexToRgba(th.text, 0.08)}">
+                <div ${ce} data-edit-field="canva_col_a" data-fit-body="1" class="whitespace-pre-line outline-none ${compact ? 'text-[6px]' : 'text-xs sm:text-sm leading-relaxed'}" style="color:${th.text}">${escapeHtml(colA.join('\n'))}</div>
               </div>
-              <div class="rounded-2xl ${compact ? 'p-1.5' : 'p-4'} flex flex-col justify-center" style="background:${th.surface};border:1px solid ${hexToRgba(th.accent, 0.25)}">
-                ${imgSrc ? `<img src="${imgSrc}" alt="" class="w-full h-28 object-cover rounded-xl mb-2 pointer-events-none" />` : ''}
-                <div ${ce} data-edit-field="canva_col_b" class="whitespace-pre-line outline-none ${compact ? 'text-[7px]' : 'text-xs sm:text-sm leading-relaxed'}" style="color:${th.text}">${escapeHtml(colB.join('\n') || 'Idea complementaria')}</div>
+              <div class="rounded-2xl min-h-0 overflow-hidden ${compact ? 'p-1.5' : 'p-3.5 sm:p-4'} flex flex-col justify-center" style="background:${th.surface};border:1px solid ${hexToRgba(th.accent, 0.25)}">
+                ${imgSrc ? `<img src="${imgSrc}" alt="" class="w-full h-24 object-cover rounded-xl mb-2 pointer-events-none shrink-0" />` : ''}
+                <div ${ce} data-edit-field="canva_col_b" data-fit-body="1" class="whitespace-pre-line outline-none ${compact ? 'text-[6px]' : 'text-xs sm:text-sm leading-relaxed'}" style="color:${th.text}">${escapeHtml(colB.join('\n') || 'Idea complementaria')}</div>
               </div>
             </div>
           </div>
         `;
       } else if (s.layout === 'clean-text') {
         innerHtml = `
-          <div class="relative z-10 h-full flex flex-col justify-center ${compact ? 'p-3 gap-1.5' : 'p-7 sm:p-11 gap-4'}">
-            <div data-drag-target="title" class="${dragCls} border-l-4 ${compact ? 'pl-2' : 'pl-5'} space-y-1.5" style="${titleStyle}border-color:${th.accent};outline-color:${hexToRgba(th.accent, 0.6)}">
+          <div class="canva-safe-box relative z-10 w-full h-full flex flex-col justify-center min-h-0 overflow-hidden ${compact ? 'gap-1.5' : 'gap-3.5'}" style="${safePad}">
+            <div data-drag-target="title" class="${dragCls} shrink-0 border-l-4 ${compact ? 'pl-2' : 'pl-5'} space-y-1" style="${titleStyle}border-color:${th.accent};outline-color:${hexToRgba(th.accent, 0.6)}">
               ${handleTag('title', 'Mover título')}
               ${kickerHtml}
-              <h2 ${ce} data-edit-field="title" class="font-bold leading-tight outline-none ${compact ? 'text-[10px]' : 'text-2xl sm:text-3xl'}" style="font-family:${fp.h};color:${th.text}">${escapeHtml(s.title)}</h2>
+              <h2 ${ce} data-edit-field="title" data-fit-heading="1" class="font-bold leading-tight outline-none ${compact ? 'text-[9px]' : 'text-xl sm:text-3xl'}" style="font-family:${fp.h};color:${th.text};${noMidWord}">${escapeHtml(s.title)}</h2>
               ${subtitleHtml}
             </div>
-            <div data-drag-target="body" class="${dragCls} grid ${imgSrc ? 'grid-cols-12 gap-4 items-center' : ''}" style="${bodyStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
+            <div data-drag-target="body" class="${dragCls} min-h-0 overflow-hidden grid ${imgSrc ? 'grid-cols-12 gap-4 items-center' : ''}" style="${bodyStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
               ${handleTag('body', 'Mover cuerpo')}
-              <div ${ce} data-edit-field="canva_text" class="${imgSrc ? 'col-span-8' : ''} whitespace-pre-line outline-none ${compact ? 'text-[7px]' : 'text-xs sm:text-base leading-relaxed'}" style="color:${th.text};opacity:0.92">${escapeHtml(s.canva_text)}</div>
-              ${imgSrc ? `<img src="${imgSrc}" alt="" class="col-span-4 rounded-xl h-32 w-full object-cover pointer-events-none" />` : ''}
+              <div ${ce} data-edit-field="canva_text" data-fit-body="1" class="${imgSrc ? 'col-span-8' : ''} whitespace-pre-line outline-none ${compact ? 'text-[6px]' : 'text-xs sm:text-base leading-relaxed'}" style="color:${th.text};opacity:0.92">${escapeHtml(s.canva_text)}</div>
+              ${imgSrc ? `<img src="${imgSrc}" alt="" class="col-span-4 rounded-xl h-28 w-full object-cover pointer-events-none" />` : ''}
             </div>
           </div>
         `;
@@ -1799,22 +1821,22 @@
         const cards = items.length ? items.slice(0, 4) : [s.canva_text || 'Punto clave'];
         const cols = cards.length === 1 ? 'grid-cols-1' : cards.length === 2 ? 'grid-cols-2' : cards.length === 3 ? 'grid-cols-3' : 'grid-cols-2';
         innerHtml = `
-          <div class="relative z-10 h-full flex flex-col justify-between ${compact ? 'p-3 gap-1.5' : 'p-6 sm:p-8 gap-3.5'}">
-            <div class="flex items-start justify-between gap-4">
-              <div data-drag-target="title" class="${dragCls} space-y-1 flex-1" style="${titleStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
+          <div class="canva-safe-box relative z-10 w-full h-full flex flex-col justify-between min-h-0 overflow-hidden ${compact ? 'gap-1.5' : 'gap-3'}" style="${safePad}">
+            <div class="flex items-start justify-between gap-4 shrink-0">
+              <div data-drag-target="title" class="${dragCls} space-y-1 flex-1 min-w-0" style="${titleStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
                 ${handleTag('title', 'Mover título')}
                 ${kickerHtml}
-                <h2 ${ce} data-edit-field="title" class="font-bold leading-tight outline-none ${compact ? 'text-[10px]' : 'text-xl sm:text-2xl'}" style="font-family:${fp.h};color:${th.text}">${escapeHtml(s.title)}</h2>
+                <h2 ${ce} data-edit-field="title" data-fit-heading="1" class="font-bold leading-tight outline-none ${compact ? 'text-[9px]' : 'text-lg sm:text-2xl'}" style="font-family:${fp.h};color:${th.text};${noMidWord}">${escapeHtml(s.title)}</h2>
                 ${subtitleHtml}
               </div>
-              ${imgSrc ? `<div data-drag-target="img" data-drag-direct="img" class="${dragCls} ${compact ? 'w-10 h-8' : 'w-28 h-20'} rounded-xl overflow-hidden shrink-0 ${interactive ? 'cursor-grab' : ''}" style="${imgStyle}"><img src="${imgSrc}" alt="" class="w-full h-full object-cover pointer-events-none" /></div>` : ''}
+              ${imgSrc ? `<div data-drag-target="img" data-drag-direct="img" class="${dragCls} ${compact ? 'w-10 h-8' : 'w-24 h-16'} rounded-xl overflow-hidden shrink-0 ${interactive ? 'cursor-grab' : ''}" style="${imgStyle}"><img src="${imgSrc}" alt="" class="w-full h-full object-cover pointer-events-none" /></div>` : ''}
             </div>
-            <div data-drag-target="body" class="${dragCls} grid ${cols} ${compact ? 'gap-1.5' : 'gap-3'} flex-1" style="${bodyStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
+            <div data-drag-target="body" class="${dragCls} grid ${cols} min-h-0 ${compact ? 'gap-1.5' : 'gap-3'} flex-1 overflow-hidden" style="${bodyStyle}outline-color:${hexToRgba(th.accent, 0.6)}">
               ${handleTag('body', 'Mover tarjetas')}
               ${cards.map((line, cIdx) => `
-                <div class="rounded-2xl ${compact ? 'p-1.5' : 'p-3.5 sm:p-4'} flex flex-col justify-between relative overflow-hidden" style="background:${th.surface};border:1px solid ${hexToRgba(th.text, 0.08)}">
-                  <div class="w-7 h-1 rounded-full mb-2" style="background:${th.accent}"></div>
-                  <div ${ce} data-card-item="${cIdx}" class="outline-none ${compact ? 'text-[7px]' : 'text-xs sm:text-sm leading-snug'}" style="color:${th.text}">${escapeHtml(line)}</div>
+                <div class="rounded-2xl min-h-0 ${compact ? 'p-1.5' : 'p-3 sm:p-4'} flex flex-col justify-between relative overflow-hidden" style="background:${th.surface};border:1px solid ${hexToRgba(th.text, 0.08)}">
+                  <div class="w-7 h-1 rounded-full mb-1.5 shrink-0" style="background:${th.accent}"></div>
+                  <div ${ce} data-card-item="${cIdx}" data-fit-card="1" class="outline-none overflow-hidden ${compact ? 'text-[6px]' : 'text-xs sm:text-sm leading-snug'}" style="color:${th.text}">${escapeHtml(line)}</div>
                 </div>
               `).join('')}
             </div>
@@ -1827,16 +1849,18 @@
           <div class="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full blur-3xl opacity-20" style="background:${th.accent}"></div>
           <div class="pointer-events-none absolute -bottom-24 -left-16 w-64 h-64 rounded-full blur-3xl opacity-10" style="background:${th.accent}"></div>
           ${innerHtml}
-          <div class="pointer-events-none absolute bottom-2 right-3 ${compact ? 'text-[6px]' : 'text-[10px]'} font-semibold tracking-wider opacity-55" style="color:${th.muted}">${idx + 1} / ${total}</div>
+          <div class="pointer-events-none absolute ${compact ? 'bottom-1 right-2 text-[6px]' : 'bottom-3 right-5 text-[11px]'} font-semibold tracking-wider opacity-65" style="color:${th.muted}">${idx + 1} / ${total}</div>
         </div>
       `;
     }
 
     function ensureEditorHasSlides() {
       if (!lastSlides.length) {
+        const curCourse = ($('presAudience') ? $('presAudience').value.trim() : '') || 'CURSO / ASIGNATURA';
+        const curAuthor = ($('presAuthor') ? $('presAuthor').value.trim() : '') || '';
         lastSlides = [
-          normalizeSlide({ page: 1, title: 'Tu nueva presentación Canva', subtitle: 'Haz clic para editar o genera contenido con la IA', layout: 'cover', kicker: 'PRESENTACIÓN', canva_text: 'Diseño 16:9 listo para editar y exportar a PDF o PNG' }, 0),
-          normalizeSlide({ page: 2, title: 'Puntos clave de tu tema', subtitle: 'Edita cada tarjeta o arrastra bloques', layout: 'cards', kicker: '01 · CLAVE', canva_text: 'Primera idea principal clara y directa\nSegundo argumento con valor visual\nConclusión memorable para tu público' }, 1),
+          normalizeSlide({ page: 1, title: 'Tu nueva presentación Canva', subtitle: 'Haz clic para editar el título o genera con la IA', layout: 'cover', kicker: curCourse, author: curAuthor, canva_text: '' }, 0),
+          normalizeSlide({ page: 2, title: 'Puntos clave de tu tema', subtitle: 'Todo el texto se adapta automáticamente al espacio', layout: 'cards', kicker: '01 · CLAVE', canva_text: 'Primera idea principal clara y directa\nSegundo argumento con valor visual\nConclusión memorable para tu público' }, 1),
         ];
       }
     }
@@ -1869,12 +1893,21 @@
         </button>
       `).join('');
       strip.querySelectorAll('[data-thumb-idx]').forEach((b) => {
+        fitCanvaStage(b, true);
         b.addEventListener('click', () => {
           editorSlideIdx = parseInt(b.dataset.thumbIdx, 10) || 0;
           renderCanvaEditor();
         });
       });
     }
+
+    ['presAuthor', 'presAudience'].forEach((id) => {
+      if ($(id)) {
+        $(id).addEventListener('input', () => {
+          if (presViewMode === 'editor') renderCanvaEditor();
+        });
+      }
+    });
 
     function bindStageInteractions() {
       const stage = $('canvaStage');
@@ -1916,7 +1949,9 @@
 
       const genBtn = stage.querySelector('[data-stage-gen-img]');
       if (genBtn) {
+        genBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
         genBtn.addEventListener('click', (e) => {
+          e.preventDefault();
           e.stopPropagation();
           generateImageForSlide(editorSlideIdx, genBtn);
         });
@@ -1957,6 +1992,44 @@
       });
     }
 
+    function fitCanvaStage(stageEl, compact = false) {
+      if (!stageEl) return;
+      const safeBox = stageEl.querySelector('.canva-safe-box');
+      if (!safeBox) return;
+      const minPx = compact ? 5 : 9.5;
+      const headings = Array.from(safeBox.querySelectorAll('[data-fit-heading]'));
+      const textEls = Array.from(safeBox.querySelectorAll('[data-fit-heading], [data-fit-sub], [data-fit-body], [data-fit-card]'));
+      const origSizes = textEls.map((el) => parseFloat(getComputedStyle(el).fontSize) || 14);
+
+      // 1. Evitar que una palabra larga de título rompa una letra suelta o desborde horizontalmente
+      headings.forEach((h) => {
+        let fs = parseFloat(getComputedStyle(h).fontSize) || 24;
+        for (let step = 0; step < 16; step++) {
+          if (h.scrollWidth <= h.clientWidth + 1 || fs <= (compact ? 6 : 13)) break;
+          fs = Math.max(compact ? 6 : 13, fs * 0.90);
+          h.style.fontSize = `${fs.toFixed(1)}px`;
+        }
+      });
+
+      // 2. Reducir escala progresivamente hasta que TODO quepa en el margen seguro vertical y tarjetas
+      let curSizes = textEls.map((el) => parseFloat(getComputedStyle(el).fontSize) || 14);
+      const scrollContainers = [safeBox, ...Array.from(safeBox.querySelectorAll('[data-drag-target="body"] > div, [data-drag-target="title"]'))];
+      for (let pass = 0; pass < 18; pass++) {
+        const overflow = scrollContainers.some((box) => box && box.clientHeight > 0 && (box.scrollHeight > box.clientHeight + 2 || box.scrollWidth > box.clientWidth + 2));
+        if (!overflow) break;
+        let shrunk = false;
+        curSizes = curSizes.map((sz, i) => {
+          const next = Math.max(minPx, sz * 0.90);
+          if (next < sz - 0.15) shrunk = true;
+          textEls[i].style.fontSize = `${next.toFixed(1)}px`;
+          return next;
+        });
+        if (!shrunk) break;
+      }
+      // Restaurar coherencia si nunca desbordó (ya está limpio)
+      void origSizes;
+    }
+
     function renderCanvaEditor() {
       const stage = $('canvaStage');
       if (!stage) return;
@@ -1964,10 +2037,18 @@
       editorSlideIdx = Math.max(0, Math.min(editorSlideIdx, lastSlides.length - 1));
       const cur = lastSlides[editorSlideIdx];
       stage.innerHTML = buildSlideStageHtml(cur, editorSlideIdx, lastSlides.length, { interactive: true, compact: false });
+      fitCanvaStage(stage, false);
       syncInspectorFromCurrentSlide();
       renderEditorThumbs();
       bindStageInteractions();
     }
+
+    window.addEventListener('resize', () => {
+      if ($('canvaStage') && presViewMode === 'editor') fitCanvaStage($('canvaStage'), false);
+      if ($('canvaPresentModal') && !$('canvaPresentModal').classList.contains('hidden')) {
+        fitCanvaStage($('canvaPresentStage'), false);
+      }
+    });
 
     function wrapCanvasLines(ctx, text, maxWidth) {
       const lines = [];
@@ -1989,6 +2070,18 @@
       return lines;
     }
 
+    function fitTitlePxForCanvas(ctx, text, maxWidth, startPx, fontFace, minPx = 24) {
+      const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+      let px = startPx;
+      while (px > minPx) {
+        ctx.font = `700 ${px}px "${fontFace}", sans-serif`;
+        const maxWordW = words.reduce((mx, w) => Math.max(mx, ctx.measureText(w).width), 0);
+        if (maxWordW <= maxWidth) break;
+        px = Math.max(minPx, Math.floor(px * 0.90));
+      }
+      return px;
+    }
+
     function roundRectCanvas(ctx, x, y, w, h, r) {
       ctx.beginPath();
       ctx.moveTo(x + r, y);
@@ -2003,13 +2096,21 @@
       ctx.closePath();
     }
 
-    function loadCanvasImage(src) {
+    function loadCanvasImage(src, timeoutMs = 15000) {
       return new Promise((resolve) => {
         if (!src) return resolve(null);
+        let done = false;
+        const finish = (val) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve(val);
+        };
         const img = new Image();
         img.crossOrigin = 'anonymous';
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
+        const timer = setTimeout(() => finish(null), timeoutMs);
+        img.onload = () => finish(img);
+        img.onerror = () => finish(null);
         img.src = src;
       });
     }
@@ -2020,6 +2121,13 @@
       }
       const W = 1600;
       const H = 900;
+      // Zona mínima segura (% de página): 7.5% lateral, 8% arriba, 11% abajo
+      const padX = Math.round(W * 0.075);
+      const padTop = Math.round(H * 0.08);
+      const padBottom = Math.round(H * 0.11);
+      const safeW = W - padX * 2;
+      const safeH = H - padTop - padBottom;
+
       const canvas = document.createElement('canvas');
       canvas.width = W;
       canvas.height = H;
@@ -2032,7 +2140,6 @@
       ctx.fillStyle = th.bg;
       ctx.fillRect(0, 0, W, H);
 
-      // Halos decorativos suaves
       const g1 = ctx.createRadialGradient(W - 140, 120, 20, W - 140, 120, 420);
       g1.addColorStop(0, hexToRgba(th.accent, 0.22));
       g1.addColorStop(1, hexToRgba(th.accent, 0));
@@ -2050,129 +2157,211 @@
           ctx.drawImage(loadedImg, 0, 0, W, H);
           ctx.restore();
         }
+        const authorVal = (s.author || ($('presAuthor') ? $('presAuthor').value.trim() : '') || '').trim();
+        const audienceVal = ($('presAudience') ? $('presAudience').value.trim() : '').trim();
+        const coverMeta = [s.kicker || audienceVal, authorVal].filter(Boolean).join('  ·  ');
+
+        let solved = null;
+        for (let sc = 1.0; sc >= 0.42; sc -= 0.04) {
+          const tPx = fitTitlePxForCanvas(ctx, s.title, safeW * 0.92, Math.round(86 * sc), fp.hFace, 28);
+          const tLineH = Math.round(tPx * 1.15);
+          ctx.font = `700 ${tPx}px "${fp.hFace}", sans-serif`;
+          const tLines = wrapCanvasLines(ctx, s.title, safeW * 0.92);
+
+          const sPx = Math.round(30 * sc);
+          const sLineH = Math.round(sPx * 1.35);
+          ctx.font = `500 ${sPx}px "${fp.bFace}", sans-serif`;
+          const sLines = s.subtitle ? wrapCanvasLines(ctx, s.subtitle, safeW * 0.82) : [];
+
+          const mPx = Math.round(22 * sc);
+          const totalH = (tLines.length * tLineH) + 42 + (sLines.length * sLineH) + (coverMeta ? mPx + 52 : 0);
+          solved = { tPx, tLineH, tLines, sPx, sLineH, sLines, mPx, totalH };
+          if (totalH <= safeH * 0.86) break;
+        }
+
         ctx.textAlign = 'center';
         const cx = W / 2 + pos.title.x * scale;
-        let cy = 280 + pos.title.y * scale;
-        if (s.kicker) {
-          ctx.fillStyle = th.accent;
-          ctx.font = `700 22px "${fp.bFace}", sans-serif`;
-          ctx.fillText(s.kicker.toUpperCase(), cx, cy);
-          cy += 64;
-        }
+        let cy = padTop + Math.max(0, (safeH - solved.totalH) / 2) + solved.tPx + pos.title.y * scale;
         ctx.fillStyle = th.text;
-        ctx.font = `700 72px "${fp.hFace}", sans-serif`;
-        const tLines = wrapCanvasLines(ctx, s.title, 1180);
-        tLines.forEach((ln) => { ctx.fillText(ln, cx, cy); cy += 86; });
+        ctx.font = `700 ${solved.tPx}px "${fp.hFace}", sans-serif`;
+        solved.tLines.forEach((ln) => { ctx.fillText(ln, cx, cy); cy += solved.tLineH; });
+
         ctx.fillStyle = th.accent;
-        roundRectCanvas(ctx, cx - 55, cy - 35, 110, 7, 4);
+        roundRectCanvas(ctx, cx - 64, cy - Math.round(solved.tLineH * 0.35), 128, 7, 4);
         ctx.fill();
         cy += 34;
-        if (s.subtitle) {
+
+        if (solved.sLines.length) {
           ctx.fillStyle = th.muted;
-          ctx.font = `500 32px "${fp.bFace}", sans-serif`;
-          wrapCanvasLines(ctx, s.subtitle, 1080).forEach((ln) => { ctx.fillText(ln, cx, cy); cy += 44; });
+          ctx.font = `500 ${solved.sPx}px "${fp.bFace}", sans-serif`;
+          solved.sLines.forEach((ln) => { ctx.fillText(ln, cx, cy); cy += solved.sLineH; });
         }
-        if (s.canva_text) {
-          ctx.fillStyle = th.muted;
-          ctx.font = `400 28px "${fp.bFace}", sans-serif`;
-          let by = cy + 28 + pos.body.y * scale;
-          wrapCanvasLines(ctx, s.canva_text, 1020).slice(0, 5).forEach((ln) => { ctx.fillText(ln, W / 2 + pos.body.x * scale, by); by += 40; });
+
+        if (coverMeta) {
+          const my = cy + 28 + pos.body.y * scale;
+          const mcx = W / 2 + pos.body.x * scale;
+          ctx.font = `700 ${solved.mPx}px "${fp.bFace}", sans-serif`;
+          const pillW = Math.min(safeW * 0.85, ctx.measureText(coverMeta.toUpperCase()).width + 64);
+          ctx.fillStyle = hexToRgba(th.accent, 0.16);
+          roundRectCanvas(ctx, mcx - pillW / 2, my - solved.mPx - 12, pillW, solved.mPx + 28, 999);
+          ctx.fill();
+          ctx.fillStyle = th.accent;
+          ctx.fillText(coverMeta.toUpperCase(), mcx, my);
         }
       } else if (s.layout === 'split-image') {
         ctx.textAlign = 'left';
-        let lx = 110 + pos.title.x * scale;
-        let ly = 190 + pos.title.y * scale;
+        const leftW = Math.round(safeW * 0.56);
+        const imgW = Math.round(safeW * 0.40);
+        const imgH = Math.min(safeH * 0.92, 650);
+        let solved = null;
+
+        for (let sc = 1.0; sc >= 0.42; sc -= 0.04) {
+          const kPx = Math.round(20 * sc);
+          const tPx = fitTitlePxForCanvas(ctx, s.title, leftW, Math.round(54 * sc), fp.hFace, 22);
+          const tLineH = Math.round(tPx * 1.18);
+          ctx.font = `700 ${tPx}px "${fp.hFace}", sans-serif`;
+          const tLines = wrapCanvasLines(ctx, s.title, leftW);
+
+          const sPx = Math.round(25 * sc);
+          const sLineH = Math.round(sPx * 1.35);
+          ctx.font = `500 ${sPx}px "${fp.bFace}", sans-serif`;
+          const sLines = s.subtitle ? wrapCanvasLines(ctx, s.subtitle, leftW) : [];
+
+          const bPx = Math.round(27 * sc);
+          const bLineH = Math.round(bPx * 1.45);
+          ctx.font = `400 ${bPx}px "${fp.bFace}", sans-serif`;
+          const bLines = wrapCanvasLines(ctx, s.canva_text, leftW);
+
+          const totalH = (s.kicker ? kPx + 26 : 0) + tLines.length * tLineH + (sLines.length ? sLines.length * sLineH + 12 : 0) + 18 + bLines.length * bLineH;
+          solved = { kPx, tPx, tLineH, tLines, sPx, sLineH, sLines, bPx, bLineH, bLines, totalH };
+          if (totalH <= safeH) break;
+        }
+
+        const lx = padX + pos.title.x * scale;
+        let ly = padTop + Math.max(0, (safeH - solved.totalH) / 2) + solved.kPx + pos.title.y * scale;
         if (s.kicker) {
           ctx.fillStyle = th.accent;
-          ctx.font = `700 20px "${fp.bFace}", sans-serif`;
+          ctx.font = `700 ${solved.kPx}px "${fp.bFace}", sans-serif`;
           ctx.fillText(s.kicker.toUpperCase(), lx, ly);
-          ly += 54;
+          ly += solved.kPx + 22;
         }
         ctx.fillStyle = th.text;
-        ctx.font = `700 56px "${fp.hFace}", sans-serif`;
-        wrapCanvasLines(ctx, s.title, 740).slice(0, 3).forEach((ln) => { ctx.fillText(ln, lx, ly); ly += 68; });
-        if (s.subtitle) {
+        ctx.font = `700 ${solved.tPx}px "${fp.hFace}", sans-serif`;
+        solved.tLines.forEach((ln) => { ctx.fillText(ln, lx, ly); ly += solved.tLineH; });
+        if (solved.sLines.length) {
           ctx.fillStyle = th.muted;
-          ctx.font = `500 26px "${fp.bFace}", sans-serif`;
-          wrapCanvasLines(ctx, s.subtitle, 740).slice(0, 2).forEach((ln) => { ctx.fillText(ln, lx, ly); ly += 38; });
+          ctx.font = `500 ${solved.sPx}px "${fp.bFace}", sans-serif`;
+          solved.sLines.forEach((ln) => { ctx.fillText(ln, lx, ly); ly += solved.sLineH; });
         }
-        ly += 24;
+        ly += 16;
         ctx.fillStyle = th.text;
-        ctx.font = `400 28px "${fp.bFace}", sans-serif`;
-        wrapCanvasLines(ctx, s.canva_text, 730).slice(0, 8).forEach((ln) => { ctx.fillText(ln, lx, ly); ly += 42; });
+        ctx.font = `400 ${solved.bPx}px "${fp.bFace}", sans-serif`;
+        solved.bLines.forEach((ln) => { ctx.fillText(ln, lx, ly); ly += solved.bLineH; });
 
-        const ix = 920 + pos.img.x * scale;
-        const iy = 120 + pos.img.y * scale;
+        const ix = padX + safeW - imgW + pos.img.x * scale;
+        const iy = padTop + (safeH - imgH) / 2 + pos.img.y * scale;
         ctx.fillStyle = th.surface;
-        roundRectCanvas(ctx, ix, iy, 570, 660, 28);
+        roundRectCanvas(ctx, ix, iy, imgW, imgH, 28);
         ctx.fill();
         if (loadedImg) {
           ctx.save();
-          roundRectCanvas(ctx, ix, iy, 570, 660, 28);
+          roundRectCanvas(ctx, ix, iy, imgW, imgH, 28);
           ctx.clip();
-          ctx.drawImage(loadedImg, ix, iy, 570, 660);
+          ctx.drawImage(loadedImg, ix, iy, imgW, imgH);
           ctx.restore();
         }
       } else if (s.layout === 'big-stat') {
         ctx.textAlign = 'left';
-        const sx = 100 + pos.title.x * scale;
-        const sy = 150 + pos.title.y * scale;
+        const sx = padX + pos.title.x * scale;
+        const cardW = Math.round(safeW * 0.39);
+        const cardH = Math.min(safeH * 0.88, 600);
+        const sy = padTop + (safeH - cardH) / 2 + pos.title.y * scale;
         ctx.fillStyle = th.surface;
-        roundRectCanvas(ctx, sx, sy, 560, 600, 30);
+        roundRectCanvas(ctx, sx, sy, cardW, cardH, 30);
         ctx.fill();
+
+        const bigTok = (s.kicker || items[0] || String(s.page)).slice(0, 14);
+        const bigPx = fitTitlePxForCanvas(ctx, bigTok, cardW - 88, 108, fp.hFace, 36);
         ctx.fillStyle = th.accent;
-        ctx.font = `700 108px "${fp.hFace}", sans-serif`;
-        ctx.fillText((s.kicker || items[0] || String(s.page)).slice(0, 12), sx + 52, sy + 280);
+        ctx.font = `700 ${bigPx}px "${fp.hFace}", sans-serif`;
+        ctx.fillText(bigTok, sx + 44, sy + cardH * 0.48);
         ctx.fillStyle = th.muted;
-        ctx.font = `500 28px "${fp.bFace}", sans-serif`;
-        wrapCanvasLines(ctx, s.subtitle || 'Dato clave', 460).slice(0, 2).forEach((ln, i) => {
-          ctx.fillText(ln, sx + 52, sy + 350 + i * 40);
+        ctx.font = `500 26px "${fp.bFace}", sans-serif`;
+        wrapCanvasLines(ctx, s.subtitle || 'Dato clave', cardW - 88).forEach((ln, i) => {
+          ctx.fillText(ln, sx + 44, sy + cardH * 0.56 + i * 36);
         });
 
-        let rx = 730 + pos.body.x * scale;
-        let ry = 220 + pos.body.y * scale;
+        const rightW = Math.round(safeW * 0.56);
+        let solved = null;
+        for (let sc = 1.0; sc >= 0.42; sc -= 0.04) {
+          const tPx = fitTitlePxForCanvas(ctx, s.title, rightW, Math.round(52 * sc), fp.hFace, 22);
+          const tLineH = Math.round(tPx * 1.18);
+          ctx.font = `700 ${tPx}px "${fp.hFace}", sans-serif`;
+          const tLines = wrapCanvasLines(ctx, s.title, rightW);
+          const bPx = Math.round(27 * sc);
+          const bLineH = Math.round(bPx * 1.45);
+          ctx.font = `400 ${bPx}px "${fp.bFace}", sans-serif`;
+          const bLines = wrapCanvasLines(ctx, s.canva_text, rightW);
+          const totalH = tLines.length * tLineH + 20 + bLines.length * bLineH;
+          solved = { tPx, tLineH, tLines, bPx, bLineH, bLines, totalH };
+          if (totalH <= safeH) break;
+        }
+        const rx = padX + cardW + Math.round(safeW * 0.05) + pos.body.x * scale;
+        let ry = padTop + Math.max(0, (safeH - solved.totalH) / 2) + solved.tPx + pos.body.y * scale;
         ctx.fillStyle = th.text;
-        ctx.font = `700 52px "${fp.hFace}", sans-serif`;
-        wrapCanvasLines(ctx, s.title, 760).slice(0, 3).forEach((ln) => { ctx.fillText(ln, rx, ry); ry += 64; });
+        ctx.font = `700 ${solved.tPx}px "${fp.hFace}", sans-serif`;
+        solved.tLines.forEach((ln) => { ctx.fillText(ln, rx, ry); ry += solved.tLineH; });
         ry += 20;
         ctx.fillStyle = th.muted;
-        ctx.font = `400 28px "${fp.bFace}", sans-serif`;
-        wrapCanvasLines(ctx, s.canva_text, 760).slice(0, 7).forEach((ln) => { ctx.fillText(ln, rx, ry); ry += 42; });
+        ctx.font = `400 ${solved.bPx}px "${fp.bFace}", sans-serif`;
+        solved.bLines.forEach((ln) => { ctx.fillText(ln, rx, ry); ry += solved.bLineH; });
       } else {
         // 'cards', 'two-col', 'clean-text'
         ctx.textAlign = 'left';
-        let hx = 100 + pos.title.x * scale;
-        let hy = 125 + pos.title.y * scale;
+        const hx = padX + pos.title.x * scale;
+        let hy = padTop + 26 + pos.title.y * scale;
         if (s.kicker) {
           ctx.fillStyle = th.accent;
           ctx.font = `700 20px "${fp.bFace}", sans-serif`;
           ctx.fillText(s.kicker.toUpperCase(), hx, hy);
-          hy += 48;
+          hy += 44;
         }
+        const tPx = fitTitlePxForCanvas(ctx, s.title, safeW, 50, fp.hFace, 24);
+        const tLineH = Math.round(tPx * 1.18);
         ctx.fillStyle = th.text;
-        ctx.font = `700 52px "${fp.hFace}", sans-serif`;
-        wrapCanvasLines(ctx, s.title, 1360).slice(0, 2).forEach((ln) => { ctx.fillText(ln, hx, hy); hy += 62; });
+        ctx.font = `700 ${tPx}px "${fp.hFace}", sans-serif`;
+        wrapCanvasLines(ctx, s.title, safeW).forEach((ln) => { ctx.fillText(ln, hx, hy); hy += tLineH; });
         if (s.subtitle) {
           ctx.fillStyle = th.muted;
-          ctx.font = `500 26px "${fp.bFace}", sans-serif`;
-          ctx.fillText(s.subtitle.slice(0, 95), hx, hy);
-          hy += 42;
+          ctx.font = `500 25px "${fp.bFace}", sans-serif`;
+          wrapCanvasLines(ctx, s.subtitle, safeW).slice(0, 2).forEach((ln) => { ctx.fillText(ln, hx, hy); hy += 34; });
         }
 
-        const bx = 100 + pos.body.x * scale;
-        const by = Math.max(hy + 26, 280) + pos.body.y * scale;
-        const cards = (items.length ? items : [s.canva_text || '']).slice(0, s.layout === 'two-col' ? 2 : 4);
+        const bx = padX + pos.body.x * scale;
+        const by = hy + 20 + pos.body.y * scale;
+        const remH = Math.max(180, (padTop + safeH) - by);
+
         if (s.layout === 'clean-text') {
+          let solved = null;
+          for (let sc = 1.0; sc >= 0.42; sc -= 0.04) {
+            const bPx = Math.round(30 * sc);
+            const bLineH = Math.round(bPx * 1.48);
+            ctx.font = `400 ${bPx}px "${fp.bFace}", sans-serif`;
+            const bLines = wrapCanvasLines(ctx, s.canva_text, safeW);
+            solved = { bPx, bLineH, bLines };
+            if (bLines.length * bLineH <= remH) break;
+          }
           ctx.fillStyle = th.text;
-          ctx.font = `400 30px "${fp.bFace}", sans-serif`;
-          let cy = by + 20;
-          wrapCanvasLines(ctx, s.canva_text, 1380).slice(0, 10).forEach((ln) => { ctx.fillText(ln, bx, cy); cy += 46; });
+          ctx.font = `400 ${solved.bPx}px "${fp.bFace}", sans-serif`;
+          let cy = by + solved.bPx;
+          solved.bLines.forEach((ln) => { ctx.fillText(ln, bx, cy); cy += solved.bLineH; });
         } else {
+          const cards = (items.length ? items : [s.canva_text || '']).slice(0, s.layout === 'two-col' ? 2 : 4);
           const cols = cards.length <= 2 ? cards.length : cards.length === 3 ? 3 : 2;
           const rows = cards.length === 4 ? 2 : 1;
-          const gap = 28;
-          const cardW = (1400 - gap * (cols - 1)) / cols;
-          const cardH = (810 - by - gap * (rows - 1)) / rows;
+          const gap = 26;
+          const cardW = (safeW - gap * (cols - 1)) / cols;
+          const cardH = (remH - gap * (rows - 1)) / rows;
           cards.forEach((txt, i) => {
             const c = i % cols;
             const r = Math.floor(i / cols);
@@ -2182,14 +2371,24 @@
             roundRectCanvas(ctx, x, y, cardW, cardH, 24);
             ctx.fill();
             ctx.fillStyle = th.accent;
-            roundRectCanvas(ctx, x + 28, y + 28, 56, 8, 4);
+            roundRectCanvas(ctx, x + 26, y + 24, 52, 7, 4);
             ctx.fill();
+
+            let cSolved = null;
+            for (let sc = 1.0; sc >= 0.40; sc -= 0.05) {
+              const cPx = Math.round(26 * sc);
+              const cLH = Math.round(cPx * 1.38);
+              ctx.font = `400 ${cPx}px "${fp.bFace}", sans-serif`;
+              const cLines = wrapCanvasLines(ctx, txt, cardW - 52);
+              cSolved = { cPx, cLH, cLines };
+              if (cLines.length * cLH <= cardH - 72) break;
+            }
             ctx.fillStyle = th.text;
-            ctx.font = `400 26px "${fp.bFace}", sans-serif`;
-            let ly = y + 78;
-            wrapCanvasLines(ctx, txt, cardW - 56).slice(0, 6).forEach((ln) => {
-              ctx.fillText(ln, x + 28, ly);
-              ly += 36;
+            ctx.font = `400 ${cSolved.cPx}px "${fp.bFace}", sans-serif`;
+            let ly = y + 58 + cSolved.cPx;
+            cSolved.cLines.forEach((ln) => {
+              if (ly <= y + cardH - 14) ctx.fillText(ln, x + 26, ly);
+              ly += cSolved.cLH;
             });
           });
         }
@@ -2198,7 +2397,7 @@
       ctx.textAlign = 'right';
       ctx.fillStyle = th.muted;
       ctx.font = `600 20px "${fp.bFace}", sans-serif`;
-      ctx.fillText(`${idx + 1} / ${total}`, W - 44, H - 30);
+      ctx.fillText(`${idx + 1} / ${total}`, W - 52, H - 36);
       return canvas;
     }
 
@@ -2372,6 +2571,26 @@
       renderCanvaEditor();
     }
 
+    function buildProceduralSlideSvgDataUrl(s, th) {
+      const a = isHexColor(th.accent) ? th.accent : '#38bdf8';
+      const bg = isHexColor(th.surface) ? th.surface : '#1e293b';
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 576" width="1024" height="576">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${bg}" />
+            <stop offset="100%" stop-color="${th.bg || '#0f172a'}" />
+          </linearGradient>
+        </defs>
+        <rect width="1024" height="576" fill="url(#g)" />
+        <circle cx="780" cy="140" r="190" fill="${a}" fill-opacity="0.22" />
+        <circle cx="240" cy="460" r="240" fill="${a}" fill-opacity="0.14" />
+        <rect x="140" y="120" width="744" height="336" rx="36" fill="${a}" fill-opacity="0.08" stroke="${a}" stroke-opacity="0.35" stroke-width="3" />
+        <path d="M190 400 L390 250 L540 340 L720 190 L840 310 L840 420 L190 420 Z" fill="${a}" fill-opacity="0.28" />
+        <circle cx="330" cy="210" r="42" fill="${a}" fill-opacity="0.72" />
+      </svg>`;
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+
     async function generateImageForSlide(idx, btn) {
       const s = lastSlides[idx];
       if (!s) return;
@@ -2379,29 +2598,85 @@
       const wrap = $(`slideImgWrap-${idx}`);
 
       const origText = btn ? btn.textContent : 'Generar imagen IA';
-      if (btn) { btn.disabled = true; btn.textContent = 'Generando...'; }
+      if (btn) { btn.disabled = true; btn.textContent = 'Creando imagen...'; }
+      const slot = document.querySelector('#canvaStage [data-stage-img-slot]');
+      if (slot) {
+        slot.innerHTML = '<div class="p-4 text-center text-xs font-medium opacity-80">Creando imagen para esta diapositiva...</div>';
+      }
       if (wrap) {
         wrap.classList.remove('hidden');
         wrap.innerHTML = '<div class="rounded-xl border border-zinc-200 bg-zinc-50 p-6 text-center text-xs text-zinc-500">Creando imagen sobre el tema de esta diapositiva...</div>';
       }
 
       try {
-        let data;
-        if (staticMode) {
-          let visualPrompt = `Editorial clean illustration of ${topic}, ${s.title}, no text`;
+        let data = null;
+        if (staticMode && !remoteUrl) {
+          let visualPrompt = `Editorial clean illustration of ${topic}, ${s.title}, modern lighting, no text`;
           if (directApiKey) {
-            for await (const tok of streamDirectGemini(
-              'Output ONLY a 15-25 word English visual prompt for a clean modern 16:9 presentation slide image with NO text inside.',
-              `Topic: ${topic}\nSlide: ${s.title}\n${s.canva_text}`,
-              0.7
-            )) {
-              if (visualPrompt.startsWith('Editorial clean')) visualPrompt = '';
-              visualPrompt += tok;
+            try {
+              const pJson = await postDirectGeminiJsonWithRetry({
+                contents: [{ role: 'user', parts: [{ text: `Output ONLY a concise 15-25 word English visual prompt for a modern 16:9 presentation slide image (NO text, NO letters inside). Topic: ${topic}. Slide: ${s.title}. ${s.canva_text || ''}` }] }],
+                generationConfig: { temperature: 0.7 },
+              });
+              const cand = pJson?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+              if (cand) visualPrompt = cand.replace(/^["']|["']$/g, '');
+            } catch {}
+
+            // 1. Intentar modelos nativos de imagen Gemini
+            for (const imgModel of ['gemini-3.1-flash-image', 'gemini-3.1-flash-lite-image', 'gemini-2.5-flash-image']) {
+              try {
+                const iRes = await fetch(
+                  `https://generativelanguage.googleapis.com/v1beta/models/${imgModel}:generateContent?key=${encodeURIComponent(directApiKey)}`,
+                  {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      contents: [{ parts: [{ text: visualPrompt }] }],
+                      generationConfig: { responseModalities: ['IMAGE'] },
+                    }),
+                  }
+                );
+                if (iRes.ok) {
+                  const iJson = await iRes.json();
+                  const imgPart = (iJson?.candidates?.[0]?.content?.parts || []).find((p) => p?.inlineData?.data);
+                  if (imgPart) {
+                    const mime = imgPart.inlineData.mimeType || 'image/png';
+                    data = { image_data_url: `data:${mime};base64,${imgPart.inlineData.data}`, prompt: visualPrompt, mime };
+                    break;
+                  }
+                }
+              } catch {}
             }
           }
-          const seed = Math.floor(Math.random() * 999999);
-          const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(visualPrompt.trim())}?width=1024&height=576&nologo=true&seed=${seed}`;
-          data = { image_data_url: url, prompt: visualPrompt.trim() };
+
+          // 2. Intentar Pollinations verificando que la imagen cargue de verdad
+          if (!data) {
+            const seed = Math.floor(Math.random() * 999999);
+            const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(visualPrompt)}?width=1024&height=576&nologo=true&seed=${seed}`;
+            const loaded = await loadCanvasImage(url, 10000);
+            if (loaded) {
+              data = { image_data_url: url, prompt: visualPrompt, mime: 'image/jpeg' };
+            }
+          }
+
+          // 3. Respaldo SVG editorial con Gemini o geométrico 16:9 (100% fiable)
+          if (!data && directApiKey) {
+            try {
+              const sJson = await postDirectGeminiJsonWithRetry({
+                contents: [{ role: 'user', parts: [{ text: `Create a clean 16:9 editorial SVG illustration (viewBox="0 0 1024 576" width="1024" height="576") for: ${visualPrompt}. No text inside. Return ONLY raw <svg>...</svg>.` }] }],
+                generationConfig: { temperature: 0.6 },
+              });
+              const svgTxt = sJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+              const mSvg = svgTxt.match(/<svg[\s\S]*<\/svg>/i);
+              if (mSvg) {
+                data = { image_data_url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(mSvg[0])}`, prompt: visualPrompt, mime: 'image/svg+xml' };
+              }
+            } catch {}
+          }
+
+          if (!data) {
+            data = { image_data_url: buildProceduralSlideSvgDataUrl(s, getSlideTheme(s)), prompt: visualPrompt, mime: 'image/svg+xml' };
+          }
         } else {
           const res = await fetch(`${backendBase}/api/slide_image`, {
             method: 'POST',
@@ -2426,11 +2701,12 @@
         }
         renderCardsOnly();
         renderCanvaEditor();
-        showToast(`Imagen lista en página ${s.page}`);
+        showToast(`Imagen añadida a la página ${s.page}`);
       } catch (err) {
         if (wrap) {
           wrap.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">No se pudo generar la imagen: ${escapeHtml(err.message)}</div>`;
         }
+        renderCanvaEditor();
         showToast(err.message || 'No se pudo generar la imagen');
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = origText; }
@@ -2691,7 +2967,9 @@
       ensureEditorHasSlides();
       presentModalIdx = Math.max(0, Math.min(startIdx, lastSlides.length - 1));
       const renderModalSlide = () => {
-        $('canvaPresentStage').innerHTML = buildSlideStageHtml(lastSlides[presentModalIdx], presentModalIdx, lastSlides.length, { interactive: false, compact: false });
+        const pStage = $('canvaPresentStage');
+        pStage.innerHTML = buildSlideStageHtml(lastSlides[presentModalIdx], presentModalIdx, lastSlides.length, { interactive: false, compact: false });
+        fitCanvaStage(pStage, false);
         $('presModalCounter').textContent = `${presentModalIdx + 1} / ${lastSlides.length}`;
       };
       renderModalSlide();
@@ -2874,9 +3152,10 @@
               : 'Texto breve (15-40 palabras en TEXTO_CANVA por página, nunca más de 250).';
             const canvaStyleHint = $('canvaStyleSummary').value.trim();
             const toneInstr = humanizeCopy ? 'Tono natural humano sin clichés de IA.' : 'Redacción estándar y directa sin humanizar.';
+            const authorVal = $('presAuthor') ? $('presAuthor').value.trim() : '';
             const themeHint = `Tema visual actual del editor: fondo ${editorTheme.bg}, tarjetas ${editorTheme.surface}, texto ${editorTheme.text}, acento ${editorTheme.accent}, fuente ${editorTheme.font_preset}.`;
-            const sys = `Eres diseñador de presentaciones en Canva. Crea exactamente ${numPages} bloques con etiquetas ===PAGINA X===, TITULO:, SUBTITULO:, LAYOUT_CANVA: (uno de cover|cards|two-col|big-stat|split-image|clean-text), ETIQUETA: (etiqueta corta o dato), PALETA: #fondo,#tarjetas,#texto,#acento (al menos en página 1), TEXTO_CANVA:, ${$('chkPresNotes').checked ? 'GUION:,' : ''} ${$('chkPresDesign').checked ? 'DISENO_CANVA:' : ''}. ${wordConstraint} ${themeHint} ${canvaStyleHint ? `IMITA FIELMENTE ESTE CANVA DE EJEMPLO: ${canvaStyleHint}. ` : ''}${toneInstr}`;
-            const usr = `Tema: ${topic}. Público: ${$('presAudience').value}. Requisitos: ${$('presReq').value}.`;
+            const sys = `Eres diseñador de presentaciones en Canva. Crea exactamente ${numPages} bloques con etiquetas ===PAGINA X===, TITULO:, SUBTITULO:, LAYOUT_CANVA: (uno de cover|cards|two-col|big-stat|split-image|clean-text), ETIQUETA: (curso/etiqueta breve o dato), PALETA: #fondo,#tarjetas,#texto,#acento (al menos en página 1), TEXTO_CANVA:, ${$('chkPresNotes').checked ? 'GUION:,' : ''} ${$('chkPresDesign').checked ? 'DISENO_CANVA:' : ''}. EN LA PÁGINA 1 (PORTADA): pon SOLO título grande, subtítulo breve opcional y curso/nombre en ETIQUETA; PROHIBIDO escribir párrafos en TEXTO_CANVA de la portada (pon solo curso/autor en 1 línea corta). ${wordConstraint} ${themeHint} ${canvaStyleHint ? `IMITA FIELMENTE ESTE CANVA DE EJEMPLO: ${canvaStyleHint}. ` : ''}${toneInstr}`;
+            const usr = `Tema: ${topic}. Curso/Público: ${$('presAudience').value}. Autor: ${authorVal}. Requisitos: ${$('presReq').value}.`;
             for await (const tok of streamDirectGemini(sys, usr, humanizeCopy ? 0.8 : 0.5, extraParts)) {
               rawBuffer += tok;
               const partial = parsePartialSlides(rawBuffer);
@@ -2911,6 +3190,7 @@
             standard: selectedStandard,
             custom_standard: $('customStdInput').value,
             audience_level: $('presAudience').value,
+            author_name: $('presAuthor') ? $('presAuthor').value.trim() : '',
             requirements: $('presReq').value,
             canva_example_analysis: canvaGuide,
             visual_theme: editorTheme,
@@ -3428,7 +3708,7 @@
         : 'Usa redacción estándar directa sin humanizar.';
       const minStr = payload.min_words_per_slide != null ? payload.min_words_per_slide : 'no indicado';
       const maxStr = payload.max_words_per_slide != null ? payload.max_words_per_slide : 'no indicado';
-      const prompt = `Eres un asistente diseñador que puede crear y editar directamente el Canva visual 16:9 del usuario.\nCONFIGURACIÓN DEL USUARIO:\n- Tema: ${payload.topic || '(sin tema)'}\n- Tipo: ${payload.standard} ${payload.custom_standard ? `(${payload.custom_standard})` : ''}\n- Páginas (máx 50): ${payload.num_pages || 'sin especificar'}\n- Mínimo de palabras por página: ${minStr}\n- Máximo de palabras por página: ${maxStr}\n- Público/curso: ${payload.audience_level || '(no indicado)'}\n- Requisitos: ${payload.requirements || '(ninguno)'}\n- Tema visual actual del editor: ${JSON.stringify(payload.visual_theme || editorTheme)}\n- Archivos info: ${(payload.info_files || []).map((f) => f.name).join(', ') || 'ninguno'}\n- Archivos base: ${(payload.base_files || []).map((f) => f.name).join(', ') || 'ninguno'}\n- Humanizar texto: ${payload.humanize_copy ? 'ON' : 'OFF'}\n${humNote}\nSi ves datos faltantes, contradicciones (como mínimo > máximo) o el usuario pide revisar dudas, usa "action": "ask_questions" y pon las preguntas concretas en "questions".\nSi el usuario pide crear su Canva o cambiar colores/diseño/plantillas/páginas, usa "action": "update_slides" e incluye "theme" + cada slide con "layout" (cover|cards|two-col|big-stat|split-image|clean-text) y "kicker".\n\nPresentación actual:\n${currentTxt}\n\nPetición del usuario: ${payload.message}\n\nDevuelve ÚNICAMENTE un JSON válido: {"reply":"...","action":"ask_questions|update_slides|update_oral|reply_only","questions":[],"theme":{"bg":"#0f172a","surface":"#1e293b","text":"#f8fafc","accent":"#38bdf8","font_preset":"modern"},"slides":[{"page":1,"title":"...","subtitle":"...","layout":"cover","kicker":"...","palette":null,"canva_text":"...","speaker_notes":"","canva_design":"..."}],"oral_text":"","updated_num_pages":null}`;
+      const prompt = `Eres un asistente diseñador que puede crear y editar directamente el Canva visual 16:9 del usuario.\nCONFIGURACIÓN DEL USUARIO:\n- Tema: ${payload.topic || '(sin tema)'}\n- Tipo: ${payload.standard} ${payload.custom_standard ? `(${payload.custom_standard})` : ''}\n- Páginas (máx 50): ${payload.num_pages || 'sin especificar'}\n- Mínimo de palabras por página: ${minStr}\n- Máximo de palabras por página: ${maxStr}\n- Público/curso: ${payload.audience_level || '(no indicado)'}\n- Autor / persona: ${payload.author_name || '(no indicado)'}\n- Requisitos: ${payload.requirements || '(ninguno)'}\n- Tema visual actual del editor: ${JSON.stringify(payload.visual_theme || editorTheme)}\n- Archivos info: ${(payload.info_files || []).map((f) => f.name).join(', ') || 'ninguno'}\n- Archivos base: ${(payload.base_files || []).map((f) => f.name).join(', ') || 'ninguno'}\n- Humanizar texto: ${payload.humanize_copy ? 'ON' : 'OFF'}\n${humNote}\nREGLA DE PORTADA: En la página 1 (cover) NO pongas párrafos largos, solo título grande, subtítulo breve y curso/autor.\nSi ves datos faltantes, contradicciones (como mínimo > máximo) o el usuario pide revisar dudas, usa "action": "ask_questions" y pon las preguntas concretas en "questions".\nSi el usuario pide crear su Canva o cambiar colores/diseño/plantillas/páginas, usa "action": "update_slides" e incluye "theme" + cada slide con "layout" (cover|cards|two-col|big-stat|split-image|clean-text) y "kicker".\n\nPresentación actual:\n${currentTxt}\n\nPetición del usuario: ${payload.message}\n\nDevuelve ÚNICAMENTE un JSON válido: {"reply":"...","action":"ask_questions|update_slides|update_oral|reply_only","questions":[],"theme":{"bg":"#0f172a","surface":"#1e293b","text":"#f8fafc","accent":"#38bdf8","font_preset":"modern"},"slides":[{"page":1,"title":"...","subtitle":"...","layout":"cover","kicker":"...","palette":null,"canva_text":"...","speaker_notes":"","canva_design":"..."}],"oral_text":"","updated_num_pages":null}`;
       const json = await postDirectGeminiJsonWithRetry({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { temperature: payload.humanize_copy ? 0.7 : 0.45, responseMimeType: 'application/json' },
@@ -3463,6 +3743,7 @@
         standard: selectedStandard,
         custom_standard: $('customStdInput').value.trim(),
         audience_level: $('presAudience').value,
+        author_name: $('presAuthor') ? $('presAuthor').value.trim() : '',
         requirements: $('presReq').value,
         min_words_per_slide: parseOptionalInt('presMinWords'),
         max_words_per_slide: parseOptionalInt('presMaxWords'),
