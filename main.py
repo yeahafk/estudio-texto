@@ -1158,30 +1158,40 @@ def build_presentation_system_prompt(req: PresentationRequest) -> str:
         else "2. REDACCIÓN ESTÁNDAR SIN HUMANIZAR: Redacta de forma directa, informativa y ordenada, sin forzar expresiones coloquiales ni trucos anti-detección."
     )
 
+    has_ref_design = bool(req.canva_example_analysis.strip() or req.canva_example_files or req.base_files)
     theme_block = ""
-    if req.visual_theme:
+    if has_ref_design:
+        theme_block = (
+            "\nPRIORIDAD DE COLOR Y ESTÉTICA DESDE EL ARCHIVO PARA BASARSE / CANVA DE EJEMPLO:\n"
+            "ANALIZA el archivo/Canva de referencia adjunto y EXTRAE sus colores reales exactos (fondo, tarjetas, texto principal y color acento) "
+            "para escribirlos en `PALETA:` y elegir `FUENTE:`. NO copies ningún tema por defecto si tu referencia usa otros colores (por ejemplo fondo blanco, crema, oscuro, pastel, rojo, verde, etc.).\n"
+            "Además, usa los datos y hechos reales de cualquier archivo adjunto PARA SACAR INFORMACIÓN.\n"
+        )
+    elif req.visual_theme:
         theme_block = f"\nESTÉTICA / PALETA ACTIVA DEL EDITOR CANVA: {json.dumps(req.visual_theme, ensure_ascii=False)}\n"
 
     return f"""Eres un diseñador de presentaciones en Canva y redactor en español.
 Tu trabajo es crear el contenido y la composición visual lista para nuestro editor tipo Canva, página por página.
-Si el usuario adjunta archivos para sacar información, extrae de ahí los datos clave. Si adjunta archivos para basarse, imita su enfoque, estructura o estilo.
+Si el usuario adjunta archivos para sacar información, extrae de ahí los datos reales clave. Si adjunta archivos para basarse (o Canva de ejemplo), imita fielmente su paleta de colores real, tipografía, enfoque y estructura.
 
 ESTÁNDAR ELEGIDO:
 {std_desc}{audience_line}{author_line}{req_block}{canva_ref_block}{theme_block}
 
 REGLAS PARA CANVA (ESTRICTO):
-1. TÍTULO Y TEXTO EN PANTALLA: En cada página pon primero un título corto (máx. 6 palabras), subtítulo breve (opcional, máx. 10 palabras) y luego el texto. {slide_word_rule}
+1. TÍTULO Y TEXTO EN PANTALLA: En cada página pon primero un título corto (máx. 6 palabras), subtítulo breve (opcional, máx. 10 palabras) y luego el texto. {slide_word_rule} Nunca dejes frases cortadas a medias ni incompletas.
 {style_rule}
-3. PORTADA LIMPIA EN LA PÁGINA 1 (`LAYOUT_CANVA: cover`): La página 1 es SOLO PORTADA. Pon un título corto y potente, un subtítulo muy breve opcional (máx. 8 palabras), y en `ETIQUETA:` el curso/autor si se han indicado. PROHIBIDO escribir párrafos largos o textos de bienvenida en `TEXTO_CANVA` de la página 1 (pon solo curso/autor o máx. 5 palabras; todo el contenido desarrollado empieza en la página 2).
-4. ESTRUCTURA EXACTA POR CADA PÁGINA (usa exactamente estas etiquetas sin markdown extra ni asteriscos en las etiquetas):
+3. PORTADA LIMPIA EN LA PÁGINA 1 (`LAYOUT_CANVA: cover`): La página 1 es SOLO PORTADA. Pon un título corto y potente, un subtítulo muy breve opcional (máx. 8 palabras), y en `ETIQUETA:` pon el curso o asignatura (sin repetir el nombre del autor dentro de ETIQUETA). PROHIBIDO escribir párrafos largos o textos de bienvenida en `TEXTO_CANVA` de la página 1 (pon solo el curso o 2-4 palabras clave; todo el contenido desarrollado empieza en la página 2).
+4. ELECCIÓN DE DISEÑO VISUAL: Si vas a poner un párrafo continuo único, usa `clean-text` o `split-image`; usa `cards` o `two-col` únicamente cuando separes 2 a 4 puntos cortos en líneas distintas (uno por línea), para que ninguna tarjeta quede vacía.
+5. ESTRUCTURA EXACTA POR CADA PÁGINA (usa exactamente estas etiquetas sin markdown extra ni asteriscos en las etiquetas):
 ===PAGINA X===
 TITULO: <título corto para Canva>
 SUBTITULO: <subtítulo breve o vacío>
 LAYOUT_CANVA: <elige UNO entre: cover | cards | two-col | big-stat | split-image | clean-text>
-ETIQUETA: <etiqueta breve superior ej. 01 · CONTEXTO, o el dato grande si LAYOUT_CANVA es big-stat ej. 47%>
+ETIQUETA: <etiqueta breve superior ej. 02 · ÍNDICE, o dato grande si LAYOUT_CANVA es big-stat ej. 47%>
+FUENTE: <modern | editorial | bold | minimal>
 PALETA: {{"bg":"#...","surface":"#...","text":"#...","accent":"#..."}}
 TEXTO_CANVA:
-<texto o puntos cortos separados por salto de línea para pegar en Canva>
+<texto o puntos cortos separados por salto de línea para pegar en Canva (siempre con frases completas)>
 {notes_rule}
 {design_rule}
 
@@ -1229,9 +1239,10 @@ def parse_presentation_slides(
         sub_m = re.search(r"^(?:[-*]\s+)?\*{0,2}SUBT[IÍ]TULO\*{0,2}:\s*(.*)$", body, re.MULTILINE | re.IGNORECASE)
         layout_m = re.search(r"^(?:[-*]\s+)?\*{0,2}LAYOUT_CANVA\*{0,2}:\s*(.+)$", body, re.MULTILINE | re.IGNORECASE)
         kicker_m = re.search(r"^(?:[-*]\s+)?\*{0,2}ETIQUETA\*{0,2}:\s*(.*)$", body, re.MULTILINE | re.IGNORECASE)
+        font_m = re.search(r"^(?:[-*]\s+)?\*{0,2}FUENTE\*{0,2}:\s*(.+)$", body, re.MULTILINE | re.IGNORECASE)
         palette_m = re.search(r"^(?:[-*]\s+)?\*{0,2}PALETA\*{0,2}:\s*(.+)$", body, re.MULTILINE | re.IGNORECASE)
         canva_m = re.search(
-            r"^(?:[-*]\s+)?\*{0,2}TEXTO_CANVA\*{0,2}:\s*\n?(.*?)(?=\n(?:[-*]\s+)?\*{0,2}(?:GUION|GUI[OÓ]N|DISE[NÑ]O[_ ]CANVA|LAYOUT_CANVA|ETIQUETA|PALETA)\*{0,2}:|\Z)",
+            r"^(?:[-*]\s+)?\*{0,2}TEXTO_CANVA\*{0,2}:\s*\n?(.*?)(?=\n(?:[-*]\s+)?\*{0,2}(?:GUION|GUI[OÓ]N|DISE[NÑ]O[_ ]CANVA|LAYOUT_CANVA|ETIQUETA|FUENTE|PALETA)\*{0,2}:|\Z)",
             body,
             re.DOTALL | re.MULTILINE | re.IGNORECASE,
         )
@@ -1253,6 +1264,9 @@ def parse_presentation_slides(
         kicker = kicker_m.group(1).strip().strip("*\"") if kicker_m else ""
         if kicker.lower() in {"(vacío)", "vacío", "ninguno", "-"}:
             kicker = ""
+
+        font_raw = (font_m.group(1).strip().lower() if font_m else "")
+        font_preset = font_raw if font_raw in {"modern", "editorial", "bold", "minimal"} else ""
 
         slide_palette = _safe_parse_palette(palette_m.group(1)) if palette_m else None
 
@@ -1290,6 +1304,7 @@ def parse_presentation_slides(
             "subtitle": subtitle,
             "layout": layout,
             "kicker": kicker,
+            "font_preset": font_preset,
             "palette": slide_palette,
             "canva_text": canva_text,
             "speaker_notes": speaker_notes,
@@ -1297,7 +1312,7 @@ def parse_presentation_slides(
         }
         prev = next((x for x in slides if x["page"] == page_num), None)
         if prev is not None:
-            for k in ("title", "subtitle", "layout", "kicker", "palette", "canva_text", "speaker_notes", "canva_design"):
+            for k in ("title", "subtitle", "layout", "kicker", "font_preset", "palette", "canva_text", "speaker_notes", "canva_design"):
                 if entry.get(k):
                     prev[k] = entry[k]
         else:
@@ -1463,6 +1478,13 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
     }
 
     final_slides = parse_presentation_slides("\n\n".join(all_raw_parts), req.humanize_copy, protected_terms)
+    deck_theme = None
+    for s in final_slides:
+        if s.get("palette"):
+            deck_theme = dict(s["palette"])
+            if s.get("font_preset"):
+                deck_theme["font_preset"] = s["font_preset"]
+            break
     if req.include_canva_tips:
         for s in final_slides:
             if not s.get("canva_design"):
@@ -1470,6 +1492,7 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
     yield _sse("done", {
         "mode": "slides",
         "slides": final_slides,
+        "theme": deck_theme,
         "raw_text": "\n\n".join(all_raw_parts),
         "model": model,
     })
@@ -1624,14 +1647,42 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
             except Exception:
                 pass
 
-        # 3. Generación gratuita 16:9 sin cuota de pago
+        # 3. Búsqueda gratuita de foto real en Wikimedia Commons + Pollinations 16:9
+        search_q = " ".join(re.findall(r"[A-Za-zÀ-ÿ0-9]+", f"{req.topic} {req.title}")[:5]).strip()
+        if search_q:
+            try:
+                wm_url = (
+                    f"https://commons.wikimedia.org/w/api.php?action=query&generator=search"
+                    f"&gsrsearch={quote(search_q)}&gsrnamespace=6&gsrlimit=6&prop=imageinfo"
+                    f"&iiprop=url|mime&iiurlwidth=1280&format=json&origin=*"
+                )
+                wmr = await client.get(wm_url, headers={"User-Agent": "EstudioTexto/1.0 (contact@example.com)"}, timeout=8.0)
+                if wmr.status_code == 200:
+                    pages = list((wmr.json().get("query", {}).get("pages") or {}).values())
+                    for pg in pages:
+                        info = (pg.get("imageinfo") or [{}])[0]
+                        mime = (info.get("mime") or "").lower()
+                        thumb_url = info.get("thumburl") or info.get("url") or ""
+                        if thumb_url and mime in {"image/jpeg", "image/png", "image/webp"}:
+                            img_r = await client.get(thumb_url, headers={"User-Agent": "EstudioTexto/1.0"}, timeout=10.0)
+                            if img_r.status_code == 200 and len(img_r.content) > 3000:
+                                b64_wm = base64.b64encode(img_r.content).decode("ascii")
+                                out_mime = img_r.headers.get("content-type", mime).split(";")[0].strip()
+                                return {
+                                    "image_data_url": f"data:{out_mime};base64,{b64_wm}",
+                                    "prompt": visual_prompt,
+                                    "mime": out_mime,
+                                }
+            except Exception:
+                pass
+
         encoded = quote(visual_prompt, safe="")
         poll_url = f"https://image.pollinations.ai/prompt/{encoded}?width=1024&height=576&nologo=true&seed={seed}"
         try:
             pr = await client.get(
                 poll_url,
                 headers={"User-Agent": "Mozilla/5.0"},
-                timeout=18.0,
+                timeout=14.0,
             )
             if pr.status_code == 200 and pr.headers.get("content-type", "").startswith("image/") and len(pr.content) > 2000:
                 mime = pr.headers["content-type"].split(";")[0].strip()
@@ -1644,10 +1695,11 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
         except Exception:
             pass
 
-        # 4. Último respaldo: ilustración vectorial 16:9 generada por Gemini
+        # 4. Último respaldo: ilustración vectorial editorial limpia generada por Gemini
         svg_sys = (
-            "Generate a clean 16:9 editorial SVG illustration (viewBox='0 0 1024 576', width='1024', height='576') "
-            "representing the topic with simple modern geometric shapes and warm colors. No text inside the SVG. "
+            "Generate a subtle modern editorial background illustration SVG (viewBox='0 0 1024 576', width='1024', height='576') "
+            "using soft gradients and clean abstract architectural shapes matching the presentation theme. "
+            "Do NOT draw generic mountain/sun placeholder icons, cartoon stick figures, or text inside the SVG. "
             "Return ONLY the raw <svg ...>...</svg> markup."
         )
         try:
@@ -1675,7 +1727,7 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
         except Exception:
             pass
 
-    # 5. Garantía 100% sin fallo: ilustración SVG editorial 16:9 generada en servidor
+    # 5. Garantía 100% sin fallo: arte geométrico minimalista estilo Canva (nunca icono genérico)
     palettes = [
         ("#0f172a", "#1e293b", "#38bdf8"),
         ("#1c1917", "#292524", "#f59e0b"),
@@ -1688,11 +1740,11 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
         f'<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
         f'<stop offset="0%" stop-color="{c_mid}"/><stop offset="100%" stop-color="{c_bg}"/></linearGradient></defs>'
         f'<rect width="1024" height="576" fill="url(#g)"/>'
-        f'<circle cx="770" cy="145" r="185" fill="{c_acc}" fill-opacity="0.24"/>'
-        f'<circle cx="240" cy="450" r="230" fill="{c_acc}" fill-opacity="0.14"/>'
-        f'<rect x="130" y="110" width="764" height="356" rx="34" fill="{c_acc}" fill-opacity="0.08" stroke="{c_acc}" stroke-opacity="0.38" stroke-width="3"/>'
-        f'<path d="M180 410 L380 250 L540 345 L725 185 L848 310 L848 430 L180 430 Z" fill="{c_acc}" fill-opacity="0.30"/>'
-        f'<circle cx="320" cy="215" r="44" fill="{c_acc}" fill-opacity="0.75"/>'
+        f'<circle cx="790" cy="140" r="240" fill="{c_acc}" fill-opacity="0.18"/>'
+        f'<circle cx="240" cy="460" r="210" fill="{c_acc}" fill-opacity="0.12"/>'
+        f'<circle cx="790" cy="140" r="145" fill="none" stroke="{c_acc}" stroke-opacity="0.35" stroke-width="2"/>'
+        f'<rect x="170" y="135" width="320" height="306" rx="28" fill="{c_acc}" fill-opacity="0.09" stroke="{c_acc}" stroke-opacity="0.28" stroke-width="2"/>'
+        f'<rect x="530" y="185" width="320" height="206" rx="28" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.18" stroke-width="2"/>'
         f'</svg>'
     )
     b64_fb = base64.b64encode(svg_fallback.encode("utf-8")).decode("ascii")
@@ -1720,22 +1772,37 @@ def _file_to_gemini_parts(f: UploadedFilePayload, prefix_label: str) -> list[dic
     except Exception:
         return []
 
-    # 1. PowerPoint (.pptx exportado desde Canva) -> extraer texto diapositiva por diapositiva
+    # 1. PowerPoint (.pptx exportado desde Canva) -> extraer colores reales y texto diapositiva por diapositiva
     if name_lower.endswith(".pptx") or "presentationml" in mime:
         try:
             with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+                hex_colors: list[str] = []
+                for theme_name in [n for n in zf.namelist() if re.match(r"ppt/theme/theme\d+\.xml$", n)][:2]:
+                    t_raw = zf.read(theme_name).decode("utf-8", errors="ignore")
+                    for c_val in re.findall(r'val=["\']([0-9a-fA-F]{6})["\']', t_raw):
+                        hx = f"#{c_val.lower()}"
+                        if hx not in hex_colors:
+                            hex_colors.append(hx)
                 slide_names = [n for n in zf.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)]
                 slide_names.sort(key=lambda s: int(re.search(r"(\d+)", s).group(1)))
                 slides_txt: list[str] = []
                 ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
                 for idx, sname in enumerate(slide_names, start=1):
-                    root = ET.fromstring(zf.read(sname))
+                    s_bytes = zf.read(sname)
+                    root = ET.fromstring(s_bytes)
+                    for clr in root.findall(".//a:srgbClr", ns):
+                        cv = (clr.attrib.get("val") or "").strip()
+                        if re.match(r"^[0-9a-fA-F]{6}$", cv):
+                            hx = f"#{cv.lower()}"
+                            if hx not in hex_colors:
+                                hex_colors.append(hx)
                     texts = [t.text.strip() for t in root.findall(".//a:t", ns) if t.text and t.text.strip()]
                     if texts:
                         slides_txt.append(f"Diapositiva {idx}: " + " | ".join(texts))
+                color_line = f"Colores hex detectados en este Canva: {', '.join(hex_colors[:10])}\n" if hex_colors else ""
                 extracted = "\n".join(slides_txt).strip()
-                if extracted:
-                    return [{"text": f"[{prefix_label} (PPTX): {f.name}]\n{extracted[:45000]}"}]
+                if extracted or color_line:
+                    return [{"text": f"[{prefix_label} (PPTX): {f.name}]\n{color_line}{extracted[:45000]}"}]
         except Exception:
             pass
 
