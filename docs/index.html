@@ -61,6 +61,29 @@
       background-color: #3f3f46 !important;
       color: #ffffff !important;
     }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .drop-zone-active {
+      outline: 2px dashed #18181b;
+      outline-offset: -4px;
+      background-color: rgba(244, 244, 245, 0.72) !important;
+    }
+    body.dark-mode .drop-zone-active {
+      outline-color: #38bdf8;
+      background-color: rgba(39, 39, 42, 0.85) !important;
+    }
+    body.dark-mode .topic-starter-chip,
+    body.dark-mode .quick-refine-btn {
+      background-color: #27272a !important;
+      border-color: #3f3f46 !important;
+      color: #e4e4e7 !important;
+    }
+    body.dark-mode .topic-starter-chip:hover,
+    body.dark-mode .quick-refine-btn:hover {
+      background-color: #3f3f46 !important;
+    }
     .switch-track {
       position: relative;
       width: 38px;
@@ -129,11 +152,14 @@
           Presentaciones
         </button>
       </div>
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-2.5 flex-wrap">
         <button id="btnStaticConfig" type="button" class="hidden text-xs font-medium px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100 transition">
           Configurar conexión
         </button>
-        <div id="globalStatus" class="text-xs font-medium text-zinc-500">Listo</div>
+        <div id="globalStatusPill" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-zinc-200/90 shadow-2xs">
+          <span id="globalStatusDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+          <span id="globalStatus" class="text-xs font-medium text-zinc-600">Listo</span>
+        </div>
         <button id="btnThemeToggle" type="button" title="Cambiar modo claro / oscuro" aria-label="Cambiar modo claro / oscuro"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100 shadow-2xs transition">
           <svg id="iconSun" class="w-4 h-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -338,7 +364,7 @@
 
       <!-- Editores -->
       <main class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div class="flex flex-col bg-white rounded-2xl border border-zinc-200/80 shadow-xs overflow-hidden focus-within:border-zinc-400 transition">
+        <div id="rewriteDropCard" class="flex flex-col bg-white rounded-2xl border border-zinc-200/80 shadow-xs overflow-hidden focus-within:border-zinc-400 transition">
           <div class="flex items-center justify-between px-4 py-3 bg-zinc-50/60 border-b border-zinc-100 gap-2 flex-wrap">
             <span class="text-sm font-medium text-zinc-800">Tu texto</span>
             <div class="flex items-center gap-1.5 flex-wrap">
@@ -354,19 +380,22 @@
           <textarea
             id="inputText"
             rows="15"
-            placeholder="Pega aquí el texto que quieres reescribir..."
+            placeholder="Pega aquí tu texto o arrastra un PDF, DOCX o TXT directamente..."
             class="w-full flex-1 min-h-[370px] p-4 bg-white text-zinc-900 placeholder-zinc-400 text-[15px] leading-relaxed resize-y focus:outline-none"
           ></textarea>
-          <div class="px-4 py-2.5 bg-zinc-50/50 border-t border-zinc-100 flex items-center justify-between text-xs text-zinc-500">
+          <div class="px-4 py-2.5 bg-zinc-50/50 border-t border-zinc-100 flex items-center justify-between gap-2 flex-wrap text-xs text-zinc-500">
             <span id="clichesSummary">Frases repetitivas: —</span>
-            <span id="statusMsg">Listo</span>
+            <span class="flex items-center gap-2">
+              <span class="hidden sm:inline text-[11px] text-zinc-400">Arrastra PDF / DOCX</span>
+              <span id="statusMsg">Listo</span>
+            </span>
           </div>
         </div>
 
         <div class="flex flex-col bg-white rounded-2xl border border-zinc-200/80 shadow-xs overflow-hidden">
           <div class="flex items-center justify-between px-4 py-3 bg-zinc-50/60 border-b border-zinc-100 gap-2 flex-wrap">
             <span class="text-sm font-medium text-zinc-800">Resultado</span>
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
               <span id="outCounter" class="text-xs tabular-nums text-zinc-400 mr-1">0 palabras · 0 caracteres</span>
               <button id="btnDiff" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">Ver cambios</button>
               <button id="btnCopy" type="button" class="px-3 py-1 rounded-lg text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white transition">Copiar</button>
@@ -380,9 +409,14 @@
             class="w-full flex-1 min-h-[370px] p-4 bg-white text-zinc-900 placeholder-zinc-400 text-[15px] leading-relaxed resize-y focus:outline-none"
           ></textarea>
           <div id="diffView" class="hidden flex-1 min-h-[370px] max-h-[540px] overflow-y-auto p-4 text-[15px] leading-relaxed whitespace-pre-wrap text-zinc-800 bg-white"></div>
-          <div class="px-4 py-2.5 bg-zinc-50/50 border-t border-zinc-100 flex items-center justify-between text-xs text-zinc-500">
+          <div class="px-4 py-2.5 bg-zinc-50/50 border-t border-zinc-100 flex items-center justify-between gap-2 flex-wrap text-xs text-zinc-500">
             <span id="elapsedInfo">Atajo: Ctrl + Enter</span>
-            <span id="diffLegend" class="hidden text-emerald-700">Fondo verde = texto reescrito</span>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" data-quick-refine="shorter" class="quick-refine-btn px-2 py-0.5 rounded-md border border-zinc-200 bg-white hover:bg-zinc-100 text-[11px] font-medium text-zinc-700 transition">Más corto</button>
+              <button type="button" data-quick-refine="natural" class="quick-refine-btn px-2 py-0.5 rounded-md border border-zinc-200 bg-white hover:bg-zinc-100 text-[11px] font-medium text-zinc-700 transition">Más natural</button>
+              <button type="button" data-quick-refine="polish" class="quick-refine-btn px-2 py-0.5 rounded-md border border-zinc-200 bg-white hover:bg-zinc-100 text-[11px] font-medium text-zinc-700 transition">Pulir ortografía</button>
+              <span id="diffLegend" class="hidden text-emerald-700 ml-1">Fondo verde = texto reescrito</span>
+            </div>
           </div>
         </div>
       </main>
@@ -572,6 +606,13 @@
               placeholder="Ej: La Revolución Industrial y sus consecuencias"
               class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500 transition"
             />
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span class="text-[11px] text-zinc-400">Ideas:</span>
+              <button type="button" data-topic="La Revolución Industrial y sus consecuencias" data-pages="7" data-audience="4º ESO · Historia" class="topic-starter-chip px-2 py-0.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[11px] font-medium text-zinc-700 border border-zinc-200/80 transition">Revolución Industrial</button>
+              <button type="button" data-topic="Impacto de la Inteligencia Artificial en el estudio" data-pages="6" data-audience="Bachillerato · Tecnología" class="topic-starter-chip px-2 py-0.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[11px] font-medium text-zinc-700 border border-zinc-200/80 transition">Inteligencia Artificial</button>
+              <button type="button" data-topic="Causas y soluciones frente al cambio climático" data-pages="6" data-audience="Ciencias · Biología" class="topic-starter-chip px-2 py-0.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[11px] font-medium text-zinc-700 border border-zinc-200/80 transition">Cambio climático</button>
+              <button type="button" data-topic="Autores y estilo de la Generación del 27" data-pages="7" data-audience="Lengua y Literatura" class="topic-starter-chip px-2 py-0.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-[11px] font-medium text-zinc-700 border border-zinc-200/80 transition">Generación del 27</button>
+            </div>
           </div>
 
           <div id="presPagesWrap" class="lg:col-span-3 space-y-1.5">
@@ -709,17 +750,25 @@
 
       <!-- Barra de acciones y selector de vista: Editor Visual Canva vs Texto rápido -->
       <div id="presViewSwitchBar" class="flex items-center justify-between gap-3 flex-wrap">
-        <div class="inline-flex p-1 rounded-xl bg-zinc-200/80">
-          <button type="button" id="btnModeCanvaEditor" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-zinc-950 shadow-xs transition">
-            Editor Canva (16:9)
-          </button>
-          <button type="button" id="btnModeTextCards" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 hover:text-zinc-900 transition">
-            Vista texto rápido
-          </button>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <div class="inline-flex p-1 rounded-xl bg-zinc-200/80">
+            <button type="button" id="btnModeCanvaEditor" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-zinc-950 shadow-xs transition">
+              Editor Canva (16:9)
+            </button>
+            <button type="button" id="btnModeTextCards" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 hover:text-zinc-900 transition">
+              Vista texto rápido
+            </button>
+          </div>
+          <span id="draftSavedBadge" class="hidden text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+            Borrador guardado
+          </span>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button id="btnBlankCanva" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-200 transition">
             + Canva en blanco
+          </button>
+          <button id="btnStudyCards" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition">
+            Tarjetas de repaso
           </button>
           <div id="presToolbar" class="hidden flex items-center gap-2 flex-wrap">
             <span id="presCountInfo" class="text-xs font-medium text-zinc-500 mr-1">0 páginas</span>
@@ -807,6 +856,9 @@
                   <button type="button" data-layout="split-image" class="ed-layout-btn text-left p-2.5 rounded-xl border border-zinc-200 bg-white hover:border-zinc-400 text-xs font-medium transition">Imagen + Texto</button>
                   <button type="button" data-layout="clean-text" class="ed-layout-btn text-left p-2.5 rounded-xl border border-zinc-200 bg-white hover:border-zinc-400 text-xs font-medium transition">Texto limpio</button>
                 </div>
+                <button id="btnEdAutoLayout" type="button" class="w-full py-2 px-3 rounded-xl text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white transition">
+                  Auto-organizar diseño según el texto
+                </button>
                 <div class="pt-2 border-t border-zinc-200/80 text-[11px] text-zinc-500">
                   Haz clic directo en cualquier texto del lienzo para editarlo o arrastra desde su borde con guías magnéticas.
                 </div>
@@ -952,13 +1004,62 @@
       </div>
 
       <!-- Modal pantalla completa para Presentar -->
-      <div id="canvaPresentModal" class="hidden fixed inset-0 z-50 bg-black flex flex-col items-center justify-center p-4 sm:p-8">
+      <div id="canvaPresentModal" class="hidden fixed inset-0 z-50 bg-black flex flex-col items-center justify-center p-4 sm:p-6">
         <div id="canvaPresentStage" class="w-full max-w-6xl aspect-video rounded-2xl overflow-hidden shadow-2xl relative"></div>
-        <div class="mt-4 flex items-center gap-3 text-white text-xs">
+        <div class="w-full max-w-6xl mt-2.5 h-1 rounded-full bg-zinc-800 overflow-hidden">
+          <div id="presModalProgress" class="h-full bg-sky-400 transition-all duration-200" style="width: 100%"></div>
+        </div>
+        <div id="presModalNotesBox" class="hidden w-full max-w-4xl mt-3 rounded-xl bg-zinc-900/95 border border-zinc-700 px-4 py-2.5 text-xs text-zinc-200 leading-relaxed max-h-28 overflow-y-auto">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-sky-400 mb-0.5">Guion del orador (tecla N)</div>
+          <div id="presModalNotesText" class="whitespace-pre-line"></div>
+        </div>
+        <div class="mt-3 flex items-center justify-center gap-2.5 sm:gap-3 text-white text-xs flex-wrap">
+          <span id="presTimerDisplay" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 font-mono tabular-nums text-emerald-400">00:00</span>
+          <button id="btnPresTimerReset" type="button" title="Reiniciar reloj" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200">0s</button>
           <button id="btnPresPrev" type="button" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700">Anterior</button>
           <span id="presModalCounter" class="tabular-nums text-zinc-300">1 / 1</span>
           <button id="btnPresNext" type="button" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700">Siguiente</button>
-          <button id="btnPresClose" type="button" class="px-3.5 py-2 rounded-lg bg-white text-zinc-950 font-semibold ml-3">Salir (Esc)</button>
+          <button id="btnPresNotesToggle" type="button" class="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sky-300 font-medium">Ver notas (N)</button>
+          <button id="btnPresClose" type="button" class="px-3.5 py-2 rounded-lg bg-white text-zinc-950 font-semibold ml-1 sm:ml-2">Salir (Esc)</button>
+        </div>
+      </div>
+
+      <!-- Modal interactivo de Tarjetas de Repaso (Flashcards para estudiar) -->
+      <div id="studyCardsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-2xl bg-white rounded-2xl border border-zinc-200 shadow-2xl overflow-hidden flex flex-col">
+          <div class="px-5 py-3.5 bg-zinc-950 text-white flex items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-semibold">Tarjetas de repaso para estudiar</div>
+              <div id="scSubtitleInfo" class="text-[11px] text-zinc-400">Haz clic en la tarjeta para ver la respuesta</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="scCounter" class="text-xs font-mono tabular-nums px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-200">1 / 1</span>
+              <button id="btnScClose" type="button" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white">Cerrar (Esc)</button>
+            </div>
+          </div>
+
+          <div class="p-5 sm:p-7 bg-zinc-50/80">
+            <div id="scCardFace" role="button" tabindex="0" class="min-h-[230px] rounded-2xl bg-white border border-zinc-200/90 shadow-xs p-6 sm:p-8 flex flex-col justify-between cursor-pointer hover:border-zinc-400 transition select-none">
+              <div class="flex items-center justify-between gap-2">
+                <span id="scBadgeType" class="text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-zinc-900 text-white">Pregunta</span>
+                <span id="scRevealHint" class="text-[11px] text-zinc-400">Pulsa Espacio o clic para girar</span>
+              </div>
+              <div id="scQuestionText" class="text-lg sm:text-xl font-bold text-zinc-900 leading-snug my-4"></div>
+              <div id="scAnswerBox" class="hidden pt-4 border-t border-zinc-100 text-sm text-zinc-700 leading-relaxed whitespace-pre-line"></div>
+            </div>
+          </div>
+
+          <div class="px-5 py-3.5 bg-white border-t border-zinc-200 flex items-center justify-between gap-2 flex-wrap text-xs">
+            <div class="flex items-center gap-1.5">
+              <button id="btnScShuffle" type="button" class="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 font-medium transition">Barajar</button>
+              <button id="btnScCopyAll" type="button" class="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 font-medium transition">Copiar resumen</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btnScPrev" type="button" class="px-3.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 font-medium transition">Anterior</button>
+              <button id="btnScFlip" type="button" class="px-4 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white font-semibold transition">Ver respuesta</button>
+              <button id="btnScNext" type="button" class="px-3.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 font-medium transition">Siguiente</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1060,7 +1161,6 @@
         throw new Error('Configura tu servidor o tu clave arriba para usarlo en modo web estática.');
       }
       const fallbackModels = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
-      await sleep(750);
       let res = null;
       let emittedSoFar = '';
       for (let attempt = 0; attempt < fallbackModels.length; attempt++) {
@@ -1233,12 +1333,26 @@
         }
         return;
       }
-      target.textContent = `${words.toLocaleString()} palabras · ${chars.toLocaleString()} caracteres`;
+      const readMin = words >= 30 ? ` · ~${Math.max(1, Math.round(words / 180))} min` : '';
+      target.textContent = `${words.toLocaleString()} palabras · ${chars.toLocaleString()} caracteres${readMin}`;
+    }
+
+    let _liveDetectTimer = null;
+    function scheduleLiveDetect() {
+      if (_liveDetectTimer) clearTimeout(_liveDetectTimer);
+      _liveDetectTimer = setTimeout(() => {
+        const txt = inputEl.value.trim();
+        if (countWords(txt) >= 12) {
+          analyzeInputText(txt).catch(() => {});
+        }
+      }, 750);
     }
 
     inputEl.addEventListener('input', () => {
       updateCounter(inputEl, $('inCounter'));
       if (diffActive) renderDiff();
+      scheduleLiveDetect();
+      if (typeof scheduleDraftSave === 'function') scheduleDraftSave();
     });
 
     document.querySelectorAll('.tone-pill').forEach((btn) => {
@@ -1550,6 +1664,51 @@
       }
     });
 
+    async function runQuickOutputRefine(mode) {
+      const src = (outputEl.value || inputEl.value || '').trim();
+      if (!src) {
+        showToast('Primero escribe o genera un texto para ajustarlo');
+        return;
+      }
+      const modeMap = {
+        shorter: {
+          tone: 'Conciso y directo, conservando todas las ideas importantes pero reduciendo alrededor de un 30% la extensión sin perder claridad',
+          label: 'Acortando texto...',
+        },
+        natural: {
+          tone: 'Aún más natural, fluido y cercano, variando la longitud de frases para sonar totalmente espontáneo',
+          label: 'Suavizando tono...',
+        },
+        polish: {
+          tone: 'Ortografía, puntuación y cohesión cuidadas al detalle, manteniendo las ideas exactas del texto',
+          label: 'Puliendo ortografía...',
+        },
+      };
+      const cfg = modeMap[mode] || modeMap.natural;
+      const savedInput = inputEl.value;
+      const savedTone = selectedTone;
+      const savedCustom = $('customToneInput').value;
+      const savedReq = $('profReqInput').value;
+      try {
+        inputEl.value = src;
+        selectedTone = 'personalizado';
+        $('customToneInput').value = cfg.tone;
+        $('profReqInput').value = savedReq ? `${savedReq}. ${cfg.tone}` : cfg.tone;
+        $('globalStatus').textContent = cfg.label;
+        await runHumanize(Math.floor(Math.random() * 999999));
+      } finally {
+        inputEl.value = savedInput;
+        selectedTone = savedTone;
+        $('customToneInput').value = savedCustom;
+        $('profReqInput').value = savedReq;
+        updateCounter(inputEl, $('inCounter'));
+        if (typeof scheduleDraftSave === 'function') scheduleDraftSave();
+      }
+    }
+    document.querySelectorAll('.quick-refine-btn').forEach((btn) => {
+      btn.addEventListener('click', () => runQuickOutputRefine(btn.dataset.quickRefine));
+    });
+
     async function analyzeInputText(txt) {
       const wc = countWords(txt);
       if (wc > 3000) {
@@ -1623,6 +1782,7 @@
       $('globalStatus').textContent = 'Listo';
       $('elapsedInfo').textContent = 'Atajo: Ctrl + Enter';
       $('btnRehumanize').classList.add('hidden');
+      if (typeof scheduleDraftSave === 'function') scheduleDraftSave();
     });
 
     // -----------------------------------------------------------------------
@@ -2483,7 +2643,53 @@
           : 'ed-align-btn px-2 py-1 rounded-md border border-zinc-200 text-[11px] font-medium bg-zinc-50 text-zinc-700';
       });
 
-      document.querySelectorAll('#edLayoutGrid .ed-layout-btn').forEach((btn) => {
+      document.querySelectorAll('.topic-starter-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        if ($('presTopic')) $('presTopic').value = chip.dataset.topic || '';
+        if ($('presPages') && !$('presPages').value.trim()) $('presPages').value = chip.dataset.pages || '7';
+        if ($('presAudience') && !$('presAudience').value.trim()) $('presAudience').value = chip.dataset.audience || '';
+        if (typeof scheduleDraftSave === 'function') scheduleDraftSave();
+        showToast('Idea lista: pulsa Crear texto para Canva o edita los datos');
+      });
+    });
+
+    if ($('btnEdAutoLayout')) {
+      $('btnEdAutoLayout').addEventListener('click', () => {
+        ensureEditorHasSlides();
+        pushUndoState();
+        const s = lastSlides[editorSlideIdx];
+        if (!s) return;
+        const lines = (s.canva_text || '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
+        const words = countWords(s.canva_text || '');
+        const hasImg = Boolean(slideImagesCache[s.page]);
+        const hasStat = /\d+%|\b\d{4}\b|\b\d+[.,]?\d*\s*(M|mil|millones|k)\b/i.test(`${s.kicker || ''} ${s.title || ''} ${s.subtitle || ''}`);
+        if (editorSlideIdx === 0 && words <= 15) {
+          s.layout = 'cover';
+          s.align = 'center';
+        } else if (hasImg) {
+          s.layout = 'split-image';
+          s.align = 'left';
+        } else if (hasStat && lines.length <= 2 && words <= 28) {
+          s.layout = 'big-stat';
+          s.align = 'center';
+        } else if (lines.length >= 4 || words >= 45) {
+          s.layout = 'two-col';
+          s.align = 'left';
+        } else if (lines.length >= 2) {
+          s.layout = 'cards';
+          s.align = 'left';
+        } else {
+          s.layout = 'clean-text';
+          s.align = 'left';
+        }
+        s._pos = { title: { x: 0, y: 0 }, body: { x: 0, y: 0 }, img: { x: 0, y: 0 } };
+        renderCardsOnly();
+        renderCanvaEditor();
+        showToast(`Diseño optimizado a "${s.layout}"`);
+      });
+    }
+
+    document.querySelectorAll('#edLayoutGrid .ed-layout-btn').forEach((btn) => {
         const active = btn.dataset.layout === s.layout;
         btn.className = active
           ? 'ed-layout-btn text-left p-2.5 rounded-xl border border-zinc-950 bg-zinc-950 text-white text-xs font-semibold transition'
@@ -2697,6 +2903,7 @@
       syncInspectorFromCurrentSlide();
       renderEditorThumbs();
       bindStageInteractions();
+      if (typeof scheduleDraftSave === 'function') scheduleDraftSave();
     }
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -3309,10 +3516,16 @@
         }
       });
       if (!targets.length) return;
-      $('globalStatus').textContent = `Creando ${targets.length} imágenes del tema...`;
-      for (const idx of targets.slice(0, 5)) {
-        if (!lastSlides[idx] || slideImagesCache[lastSlides[idx].page]) continue;
-        await generateImageForSlide(idx, null).catch(() => {});
+      const list = targets.slice(0, 6);
+      $('globalStatus').textContent = `Creando ${list.length} imágenes del tema...`;
+      for (let i = 0; i < list.length; i += 2) {
+        const batch = list.slice(i, i + 2);
+        await Promise.all(
+          batch.map((idx) => {
+            if (!lastSlides[idx] || slideImagesCache[lastSlides[idx].page]) return Promise.resolve();
+            return generateImageForSlide(idx, null).catch(() => {});
+          })
+        );
       }
       $('globalStatus').textContent = 'Presentación e imágenes listas';
     }
@@ -3579,6 +3792,52 @@
       });
     }
 
+    document.querySelectorAll('.topic-starter-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        if ($('presTopic')) $('presTopic').value = chip.dataset.topic || '';
+        if ($('presPages') && !$('presPages').value.trim()) $('presPages').value = chip.dataset.pages || '7';
+        if ($('presAudience') && !$('presAudience').value.trim()) $('presAudience').value = chip.dataset.audience || '';
+        if (typeof scheduleDraftSave === 'function') scheduleDraftSave();
+        showToast('Idea lista: pulsa Crear texto para Canva o edita los datos');
+      });
+    });
+
+    if ($('btnEdAutoLayout')) {
+      $('btnEdAutoLayout').addEventListener('click', () => {
+        ensureEditorHasSlides();
+        pushUndoState();
+        const s = lastSlides[editorSlideIdx];
+        if (!s) return;
+        const lines = (s.canva_text || '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
+        const words = countWords(s.canva_text || '');
+        const hasImg = Boolean(slideImagesCache[s.page]);
+        const hasStat = /\d+%|\b\d{4}\b|\b\d+[.,]?\d*\s*(M|mil|millones|k)\b/i.test(`${s.kicker || ''} ${s.title || ''} ${s.subtitle || ''}`);
+        if (editorSlideIdx === 0 && words <= 15) {
+          s.layout = 'cover';
+          s.align = 'center';
+        } else if (hasImg) {
+          s.layout = 'split-image';
+          s.align = 'left';
+        } else if (hasStat && lines.length <= 2 && words <= 28) {
+          s.layout = 'big-stat';
+          s.align = 'center';
+        } else if (lines.length >= 4 || words >= 45) {
+          s.layout = 'two-col';
+          s.align = 'left';
+        } else if (lines.length >= 2) {
+          s.layout = 'cards';
+          s.align = 'left';
+        } else {
+          s.layout = 'clean-text';
+          s.align = 'left';
+        }
+        s._pos = { title: { x: 0, y: 0 }, body: { x: 0, y: 0 }, img: { x: 0, y: 0 } };
+        renderCardsOnly();
+        renderCanvaEditor();
+        showToast(`Diseño optimizado a "${s.layout}"`);
+      });
+    }
+
     document.querySelectorAll('#edLayoutGrid .ed-layout-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         ensureEditorHasSlides(); pushUndoState();
@@ -3757,29 +4016,72 @@
       });
     }
 
+    let _presTimerId = null;
+    let _presSeconds = 0;
+
+    function formatPresClock(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function stopPresentModal() {
+      if ($('canvaPresentModal')) $('canvaPresentModal').classList.add('hidden');
+      if (_presTimerId) { clearInterval(_presTimerId); _presTimerId = null; }
+    }
+
     function openPresentModal(startIdx = editorSlideIdx) {
       ensureEditorHasSlides();
       presentModalIdx = Math.max(0, Math.min(startIdx, lastSlides.length - 1));
       $('canvaPresentModal').classList.remove('hidden');
+      _presSeconds = 0;
+      if ($('presTimerDisplay')) $('presTimerDisplay').textContent = '00:00';
+      if (_presTimerId) clearInterval(_presTimerId);
+      _presTimerId = setInterval(() => {
+        _presSeconds += 1;
+        if ($('presTimerDisplay')) $('presTimerDisplay').textContent = formatPresClock(_presSeconds);
+      }, 1000);
+
       const renderModalSlide = () => {
+        const s = lastSlides[presentModalIdx];
         const pStage = $('canvaPresentStage');
-        pStage.innerHTML = buildSlideStageHtml(lastSlides[presentModalIdx], presentModalIdx, lastSlides.length, { interactive: false });
+        pStage.innerHTML = buildSlideStageHtml(s, presentModalIdx, lastSlides.length, { interactive: false });
         applyStageScale(pStage);
         $('presModalCounter').textContent = `${presentModalIdx + 1} / ${lastSlides.length}`;
+        if ($('presModalProgress')) {
+          $('presModalProgress').style.width = `${Math.round(((presentModalIdx + 1) / Math.max(1, lastSlides.length)) * 100)}%`;
+        }
+        if ($('presModalNotesText')) {
+          $('presModalNotesText').textContent = (s.speaker_notes && s.speaker_notes.trim())
+            ? s.speaker_notes.trim()
+            : ((s.canva_text && s.canva_text.trim()) ? s.canva_text.trim() : 'Sin notas de orador en esta diapositiva.');
+        }
       };
       renderModalSlide();
       $('btnPresPrev').onclick = () => { if (presentModalIdx > 0) { presentModalIdx--; renderModalSlide(); } };
       $('btnPresNext').onclick = () => { if (presentModalIdx < lastSlides.length - 1) { presentModalIdx++; renderModalSlide(); } };
-      $('btnPresClose').onclick = () => $('canvaPresentModal').classList.add('hidden');
+      $('btnPresClose').onclick = stopPresentModal;
+      if ($('btnPresTimerReset')) {
+        $('btnPresTimerReset').onclick = () => {
+          _presSeconds = 0;
+          if ($('presTimerDisplay')) $('presTimerDisplay').textContent = '00:00';
+        };
+      }
+      if ($('btnPresNotesToggle')) {
+        $('btnPresNotesToggle').onclick = () => {
+          $('presModalNotesBox').classList.toggle('hidden');
+        };
+      }
     }
 
     if ($('btnEdPresent')) $('btnEdPresent').addEventListener('click', () => openPresentModal(editorSlideIdx));
     window.addEventListener('keydown', (e) => {
       const modal = $('canvaPresentModal');
       if (!modal || modal.classList.contains('hidden')) return;
-      if (e.key === 'Escape') modal.classList.add('hidden');
+      if (e.key === 'Escape') stopPresentModal();
       else if (e.key === 'ArrowLeft' && presentModalIdx > 0) { presentModalIdx--; $('btnPresPrev').click(); }
       else if (e.key === 'ArrowRight' && presentModalIdx < lastSlides.length - 1) { presentModalIdx++; $('btnPresNext').click(); }
+      else if (e.key.toLowerCase() === 'n' && $('btnPresNotesToggle')) { e.preventDefault(); $('btnPresNotesToggle').click(); }
     });
 
     if ($('btnEdDownloadPng')) {
@@ -4384,7 +4686,6 @@
     }
 
     async function postDirectGeminiJsonWithRetry(body) {
-      await sleep(750);
       const fallbackModels = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
       for (let attempt = 0; attempt < fallbackModels.length; attempt++) {
         const curModel = fallbackModels[attempt];
@@ -4696,74 +4997,308 @@
       });
     }
 
-    // Subir PDF / DOCX / TXT en Humanizar y Detector de IA
+    // -----------------------------------------------------------------------
+    // TARJETAS DE REPASO INTERACTIVAS (Flashcards para estudiar desde slides o apuntes)
+    // -----------------------------------------------------------------------
+    let studyCards = [];
+    let studyCardIdx = 0;
+    let studyCardFlipped = false;
+
+    function buildStudyCardsFromSlides(slides) {
+      const out = [];
+      (slides || []).forEach((s, idx) => {
+        const title = (s.title || '').trim();
+        const body = (s.canva_text || '').trim();
+        const notes = (s.speaker_notes || '').trim();
+        if (!title && !body) return;
+        const ansParts = [];
+        if (s.subtitle && s.subtitle.trim()) ansParts.push(s.subtitle.trim());
+        if (body) ansParts.push(body);
+        if (notes) ansParts.push(`Guion clave: ${notes}`);
+        const ans = ansParts.join('\n\n').trim() || title;
+        const q = idx === 0
+          ? `¿Qué tema y objetivo presenta "${title}"?`
+          : `Pág. ${s.page}: Explica los puntos clave de "${title}"`;
+        out.push({ q, a: ans });
+      });
+      return out;
+    }
+
+    function parseStudyCardsFromText(raw) {
+      const cards = [];
+      const blocks = String(raw || '').split(/\n(?=(?:\d+[.)]\s*|P:|Pregunta:))/i);
+      for (const blk of blocks) {
+        const qp = blk.match(/(?:^|\n)(?:P|Pregunta):\s*(.+)/i);
+        const ap = blk.match(/(?:^|\n)(?:R|Respuesta):\s*([\s\S]+)/i);
+        if (qp && ap) {
+          cards.push({ q: qp[1].trim(), a: ap[1].trim() });
+        }
+      }
+      if (!cards.length) {
+        const sents = String(raw || '').split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter((s) => s.length > 25);
+        for (let i = 0; i < Math.min(8, sents.length); i++) {
+          cards.push({
+            q: `Idea clave ${i + 1}: ¿Qué explica este punto?`,
+            a: sents[i],
+          });
+        }
+      }
+      return cards.slice(0, 12);
+    }
+
+    function renderStudyCard() {
+      const modal = $('studyCardsModal');
+      if (!modal || !studyCards.length) return;
+      studyCardIdx = Math.max(0, Math.min(studyCardIdx, studyCards.length - 1));
+      const c = studyCards[studyCardIdx];
+      $('scCounter').textContent = `${studyCardIdx + 1} / ${studyCards.length}`;
+      $('scQuestionText').textContent = c.q;
+      $('scAnswerBox').textContent = c.a;
+      $('scAnswerBox').classList.toggle('hidden', !studyCardFlipped);
+      $('scBadgeType').textContent = studyCardFlipped ? 'Respuesta' : 'Pregunta';
+      $('scBadgeType').className = studyCardFlipped
+        ? 'text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-600 text-white'
+        : 'text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-zinc-900 text-white';
+      $('btnScFlip').textContent = studyCardFlipped ? 'Ocultar respuesta' : 'Ver respuesta';
+    }
+
+    async function openStudyCardsModal() {
+      let cards = [];
+      const nonBlankSlides = (lastSlides || []).filter((s) =>
+        s.title && !/^Tu nueva presentación Canva$/i.test(s.title) && ((s.canva_text || '').trim() || (s.speaker_notes || '').trim())
+      );
+      if (nonBlankSlides.length) {
+        cards = buildStudyCardsFromSlides(nonBlankSlides);
+        if ($('scSubtitleInfo')) $('scSubtitleInfo').textContent = `Creadas al instante desde tu presentación (${cards.length} tarjetas)`;
+      } else {
+        const noteText = (outputEl.value || inputEl.value || '').trim();
+        if (!noteText) {
+          showToast('Genera primero una presentación o pega apuntes en Reescribir');
+          return;
+        }
+        cards = parseStudyCardsFromText(noteText);
+        if (staticMode && directApiKey && countWords(noteText) >= 25) {
+          try {
+            $('globalStatus').textContent = 'Creando tarjetas...';
+            const j = await postDirectGeminiJsonWithRetry({
+              contents: [{
+                role: 'user',
+                parts: [{ text: `Convierte estos apuntes en 6 tarjetas de repaso claras con formato exacto:\nP: pregunta corta\nR: respuesta clara y directa\n\nApuntes:\n${noteText.slice(0, 6000)}` }],
+              }],
+              generationConfig: { temperature: 0.4 },
+            });
+            const aiTxt = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const aiCards = parseStudyCardsFromText(aiTxt);
+            if (aiCards.length >= 2) cards = aiCards;
+            $('globalStatus').textContent = 'Listo';
+          } catch {}
+        }
+        if ($('scSubtitleInfo')) $('scSubtitleInfo').textContent = `Tarjetas de estudio desde tus apuntes (${cards.length})`;
+      }
+
+      if (!cards.length) {
+        showToast('No hay suficiente contenido todavía para tarjetas de repaso');
+        return;
+      }
+      studyCards = cards;
+      studyCardIdx = 0;
+      studyCardFlipped = false;
+      $('studyCardsModal').classList.remove('hidden');
+      renderStudyCard();
+    }
+
+    if ($('btnStudyCards')) $('btnStudyCards').addEventListener('click', openStudyCardsModal);
+    if ($('btnScClose')) $('btnScClose').addEventListener('click', () => $('studyCardsModal').classList.add('hidden'));
+    if ($('scCardFace')) $('scCardFace').addEventListener('click', () => { studyCardFlipped = !studyCardFlipped; renderStudyCard(); });
+    if ($('btnScFlip')) $('btnScFlip').addEventListener('click', () => { studyCardFlipped = !studyCardFlipped; renderStudyCard(); });
+    if ($('btnScPrev')) $('btnScPrev').addEventListener('click', () => {
+      if (studyCardIdx > 0) { studyCardIdx--; studyCardFlipped = false; renderStudyCard(); }
+    });
+    if ($('btnScNext')) $('btnScNext').addEventListener('click', () => {
+      if (studyCardIdx < studyCards.length - 1) { studyCardIdx++; studyCardFlipped = false; renderStudyCard(); }
+    });
+    if ($('btnScShuffle')) $('btnScShuffle').addEventListener('click', () => {
+      for (let i = studyCards.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [studyCards[i], studyCards[j]] = [studyCards[j], studyCards[i]];
+      }
+      studyCardIdx = 0;
+      studyCardFlipped = false;
+      renderStudyCard();
+      showToast('Tarjetas barajadas');
+    });
+    if ($('btnScCopyAll')) $('btnScCopyAll').addEventListener('click', async () => {
+      const txt = studyCards.map((c, i) => `${i + 1}. P: ${c.q}\n   R: ${c.a}`).join('\n\n');
+      await navigator.clipboard.writeText(txt).catch(() => {});
+      showToast('Tarjetas copiadas al portapapeles');
+    });
+    window.addEventListener('keydown', (e) => {
+      const scModal = $('studyCardsModal');
+      if (!scModal || scModal.classList.contains('hidden')) return;
+      if (e.key === 'Escape') scModal.classList.add('hidden');
+      else if (e.key === ' ') { e.preventDefault(); studyCardFlipped = !studyCardFlipped; renderStudyCard(); }
+      else if (e.key === 'ArrowLeft' && $('btnScPrev')) $('btnScPrev').click();
+      else if (e.key === 'ArrowRight' && $('btnScNext')) $('btnScNext').click();
+    });
+
+    // Subir o arrastrar PDF / DOCX / TXT en Humanizar y Detector de IA
+    async function handleRewriteFile(file) {
+      if (!file) return;
+      $('globalStatus').textContent = `Leyendo ${file.name}...`;
+      try {
+        const nameLower = file.name.toLowerCase();
+        let extracted = '';
+        if (nameLower.endsWith('.txt') || nameLower.endsWith('.md') || nameLower.endsWith('.csv')) {
+          extracted = await file.text();
+        } else if (nameLower.endsWith('.docx') && window.JSZip) {
+          const buf = await file.arrayBuffer();
+          const zip = await window.JSZip.loadAsync(buf);
+          const docXml = await zip.file('word/document.xml')?.async('string');
+          if (docXml) {
+            const doc = new DOMParser().parseFromString(docXml, 'application/xml');
+            const paras = Array.from(doc.getElementsByTagNameNS('*', 'p')).map((p) =>
+              Array.from(p.getElementsByTagNameNS('*', 't')).map((t) => t.textContent || '').join('')
+            );
+            extracted = paras.map((s) => s.trim()).filter(Boolean).join('\n\n');
+          }
+        }
+
+        if (!extracted) {
+          const payload = await readCanvaFilePayload(file);
+          if (staticMode && !remoteUrl) {
+            if (!directApiKey) {
+              $('staticSetupBox').classList.remove('hidden');
+              throw new Error('Configura tu API key para leer PDFs en modo estático');
+            }
+            const j = await postDirectGeminiJsonWithRetry({
+              contents: [{
+                role: 'user',
+                parts: [
+                  { inlineData: { mimeType: payload.mime || 'application/pdf', data: payload.data_b64 } },
+                  { text: 'Extrae TODO el texto legible de este documento sin resumir y sin comentarios.' },
+                ],
+              }],
+              generationConfig: { temperature: 0.1 },
+            });
+            extracted = j?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+          } else {
+            const resp = await fetch(`${backendBase}/api/extract_text`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            const d = await resp.json();
+            if (!resp.ok) throw new Error(d.detail || 'No se pudo leer el documento');
+            extracted = d.text || '';
+          }
+        }
+
+        if (!extracted.trim()) throw new Error('No se encontró texto legible en el archivo');
+        inputEl.value = extracted.trim();
+        updateCounter(inputEl, $('inCounter'));
+        if (diffActive) renderDiff();
+        analyzeInputText(inputEl.value).catch(() => {});
+        if (typeof scheduleDraftSave === 'function') scheduleDraftSave();
+        $('globalStatus').textContent = 'Documento cargado';
+        showToast(`Texto extraído de ${file.name}`);
+      } catch (err) {
+        $('globalStatus').textContent = 'Aviso';
+        showToast(err.message || 'No se pudo extraer texto del archivo');
+      } finally {
+        if ($('rewriteFileInput')) $('rewriteFileInput').value = '';
+      }
+    }
+
     if ($('rewriteFileInput')) {
       $('rewriteFileInput').addEventListener('change', async () => {
-        const file = $('rewriteFileInput').files?.[0];
-        if (!file) return;
-        $('globalStatus').textContent = `Leyendo ${file.name}...`;
-        try {
-          const nameLower = file.name.toLowerCase();
-          let extracted = '';
-          if (nameLower.endsWith('.txt') || nameLower.endsWith('.md') || nameLower.endsWith('.csv')) {
-            extracted = await file.text();
-          } else if (nameLower.endsWith('.docx') && window.JSZip) {
-            const buf = await file.arrayBuffer();
-            const zip = await window.JSZip.loadAsync(buf);
-            const docXml = await zip.file('word/document.xml')?.async('string');
-            if (docXml) {
-              const doc = new DOMParser().parseFromString(docXml, 'application/xml');
-              const paras = Array.from(doc.getElementsByTagNameNS('*', 'p')).map((p) =>
-                Array.from(p.getElementsByTagNameNS('*', 't')).map((t) => t.textContent || '').join('')
-              );
-              extracted = paras.map((s) => s.trim()).filter(Boolean).join('\n\n');
-            }
-          }
-
-          if (!extracted) {
-            const payload = await readCanvaFilePayload(file);
-            if (staticMode && !remoteUrl) {
-              if (!directApiKey) {
-                $('staticSetupBox').classList.remove('hidden');
-                throw new Error('Configura tu API key para leer PDFs en modo estático');
-              }
-              const j = await postDirectGeminiJsonWithRetry({
-                contents: [{
-                  role: 'user',
-                  parts: [
-                    { inlineData: { mimeType: payload.mime || 'application/pdf', data: payload.data_b64 } },
-                    { text: 'Extrae TODO el texto legible de este documento sin resumir y sin comentarios.' },
-                  ],
-                }],
-                generationConfig: { temperature: 0.1 },
-              });
-              extracted = j?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-            } else {
-              const resp = await fetch(`${backendBase}/api/extract_text`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-              });
-              const d = await resp.json();
-              if (!resp.ok) throw new Error(d.detail || 'No se pudo leer el documento');
-              extracted = d.text || '';
-            }
-          }
-
-          if (!extracted.trim()) throw new Error('No se encontró texto legible en el archivo');
-          $('inputText').value = extracted.trim();
-          if (typeof updateInputStats === 'function') updateInputStats();
-          if (typeof scheduleLiveDetect === 'function') scheduleLiveDetect();
-          $('globalStatus').textContent = 'Documento cargado';
-          showToast(`Texto extraído de ${file.name}`);
-        } catch (err) {
-          $('globalStatus').textContent = 'Aviso';
-          showToast(err.message || 'No se pudo extraer texto del archivo');
-        } finally {
-          $('rewriteFileInput').value = '';
-        }
+        await handleRewriteFile($('rewriteFileInput').files?.[0]);
       });
     }
+
+    if ($('rewriteDropCard')) {
+      const dc = $('rewriteDropCard');
+      dc.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dc.classList.add('drop-zone-active');
+      });
+      dc.addEventListener('dragleave', () => dc.classList.remove('drop-zone-active'));
+      dc.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dc.classList.remove('drop-zone-active');
+        const f = e.dataTransfer?.files?.[0];
+        if (f) handleRewriteFile(f);
+      });
+    }
+
+    // Punto luminoso vivo en #globalStatusPill según el estado actual
+    if ($('globalStatus') && $('globalStatusDot') && typeof MutationObserver !== 'undefined') {
+      const statusDotSync = () => {
+        const txt = ($('globalStatus').textContent || '').toLowerCase();
+        const dot = $('globalStatusDot');
+        if (txt.includes('error') || txt.includes('aviso')) {
+          dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+        } else if (txt.includes('...') || txt.includes('trabajando') || txt.includes('reescribiendo') || txt.includes('creando') || txt.includes('generando') || txt.includes('analizando') || txt.includes('leyendo')) {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0';
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+        }
+      };
+      new MutationObserver(statusDotSync).observe($('globalStatus'), { childList: true, characterData: true, subtree: true });
+      statusDotSync();
+    }
+
+    // Auto-guardado y recuperación automática de borrador en el navegador
+    let _draftSaveTimer = null;
+    function scheduleDraftSave() {
+      if (_draftSaveTimer) clearTimeout(_draftSaveTimer);
+      _draftSaveTimer = setTimeout(() => {
+        try {
+          const payload = {
+            inputText: (inputEl.value || '').slice(0, 20000),
+            presTopic: $('presTopic') ? $('presTopic').value : '',
+            presPages: $('presPages') ? $('presPages').value : '',
+            presAudience: $('presAudience') ? $('presAudience').value : '',
+            presAuthor: $('presAuthor') ? $('presAuthor').value : '',
+            presReq: $('presReq') ? $('presReq').value : '',
+            editorTheme,
+            editorSlideIdx,
+            lastSlides: (lastSlides || []).slice(0, 50),
+          };
+          localStorage.setItem('est_draft_v1', JSON.stringify(payload));
+          if ($('draftSavedBadge') && ((lastSlides && lastSlides.length) || payload.presTopic || payload.inputText)) {
+            $('draftSavedBadge').classList.remove('hidden');
+          }
+        } catch {}
+      }, 650);
+    }
+
+    ['presTopic', 'presPages', 'presReq'].forEach((id) => {
+      if ($(id)) $(id).addEventListener('input', () => scheduleDraftSave());
+    });
+
+    (function restoreDraftState() {
+      try {
+        const raw = localStorage.getItem('est_draft_v1');
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        if (d.inputText && !inputEl.value) {
+          inputEl.value = d.inputText;
+          updateCounter(inputEl, $('inCounter'));
+          scheduleLiveDetect();
+        }
+        if (d.presTopic && $('presTopic')) $('presTopic').value = d.presTopic;
+        if (d.presPages && $('presPages')) $('presPages').value = d.presPages;
+        if (d.presAudience && $('presAudience')) $('presAudience').value = d.presAudience;
+        if (d.presAuthor && $('presAuthor')) $('presAuthor').value = d.presAuthor;
+        if (d.presReq && $('presReq')) $('presReq').value = d.presReq;
+        if (d.editorTheme && typeof d.editorTheme === 'object') applyThemeObject(d.editorTheme, false);
+        if (Array.isArray(d.lastSlides) && d.lastSlides.length) {
+          editorSlideIdx = Math.max(0, Math.min(d.editorSlideIdx || 0, d.lastSlides.length - 1));
+          renderSlides(d.lastSlides, d.editorTheme || null);
+          if ($('draftSavedBadge')) $('draftSavedBadge').classList.remove('hidden');
+        }
+      } catch {}
+    })();
   </script>
 </body>
 </html>

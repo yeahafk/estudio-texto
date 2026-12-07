@@ -793,9 +793,9 @@ async def _post_gemini_json(
     model: str,
     api_key: str,
     payload: dict,
-    pace_seconds: float = 0.8,
+    pace_seconds: float = 0.0,
 ) -> httpx.Response:
-    """Llama a generateContent con pausa previa, reintentos ante 429/503 y respaldo de modelo."""
+    """Llama a generateContent sin espera inicial, con reintentos ante 429/503 y respaldo de modelo."""
     import asyncio
 
     headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
@@ -929,7 +929,7 @@ async def _iter_gemini_tokens(
                 model,
                 api_key,
                 {**payload, "contents": [{"role": "user", "parts": fb_parts}]},
-                pace_seconds=1.5,
+                pace_seconds=0.3,
             )
             if fb_resp.status_code == 200:
                 fb_txt = fb_resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
@@ -995,7 +995,7 @@ async def stream_two_pass_humanization(req: HumanizeRequest) -> AsyncIterator[st
 
             chunk_text = ""
             try:
-                async for tok in _iter_gemini_tokens(client, api_key, model, system_prompt, user_prompt, temperature, top_p):
+                async for tok in _iter_gemini_tokens(client, api_key, model, system_prompt, user_prompt, temperature, top_p, pace_seconds=0.0):
                     chunk_text += tok
                     yield _sse("token", {"token": tok})
             except Exception as exc:
@@ -1382,6 +1382,7 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
                         temperature=(0.9 if oral_try == 0 else 0.72) if req.humanize_copy else 0.55,
                         top_p=0.95,
                         extra_parts=ref_parts or None,
+                        pace_seconds=0.0,
                     ):
                         attempt_raw += tok
                         yield _sse("token", {"token": tok})
@@ -1434,7 +1435,7 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
     async with httpx.AsyncClient(timeout=timeout) as client:
         for b_idx, (p_start, p_end) in enumerate(ranges, start=1):
             if b_idx > 1:
-                await asyncio.sleep(2.2)
+                await asyncio.sleep(0.35)
             extra_ctx = ""
             if covered_titles:
                 extra_ctx = f"\nPáginas anteriores ya cubiertas (NO repitas estos apartados): {', '.join(covered_titles)}."
@@ -1460,6 +1461,7 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
                     temperature=0.82 if req.humanize_copy else 0.55,
                     top_p=0.94,
                     extra_parts=ref_parts if (b_idx == 1 and ref_parts) else None,
+                    pace_seconds=0.0,
                 ):
                     batch_raw += tok
                     yield _sse("token", {"token": tok})
@@ -1593,7 +1595,7 @@ async def extract_document_text(req: UploadedFilePayload) -> dict:
                     }],
                     "generationConfig": {"temperature": 0.1},
                 },
-                pace_seconds=0.3,
+                pace_seconds=0.0,
             )
         if resp.status_code == 200:
             out_txt = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
@@ -1699,7 +1701,7 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
                     "contents": [{"role": "user", "parts": [{"text": prompt_user}]}],
                     "generationConfig": {"temperature": 0.7},
                 },
-                pace_seconds=0.5,
+                pace_seconds=0.0,
             )
             if r.status_code == 200:
                 txt = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
@@ -1802,7 +1804,7 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
                     "contents": [{"role": "user", "parts": [{"text": visual_prompt}]}],
                     "generationConfig": {"temperature": 0.6},
                 },
-                pace_seconds=0.4,
+                pace_seconds=0.0,
             )
             if sr.status_code == 200:
                 svg_raw = sr.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
@@ -2091,7 +2093,7 @@ Devuelve ÚNICAMENTE un JSON válido con estas claves exactas:
                     "responseMimeType": "application/json",
                 },
             },
-            pace_seconds=0.7,
+            pace_seconds=0.0,
         )
         if resp.status_code != 200:
             raise HTTPException(status_code=502, detail=f"Error analizando el Canva ({resp.status_code}): {resp.text[:250]}")
@@ -2280,7 +2282,7 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
                     "responseMimeType": "application/json",
                 },
             },
-            pace_seconds=0.7,
+            pace_seconds=0.0,
         )
         if resp.status_code != 200:
             raise HTTPException(status_code=502, detail=f"Error en el chatbot ({resp.status_code}): {resp.text[:250]}")
