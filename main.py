@@ -1530,6 +1530,80 @@ async def engine_status() -> dict:
     }
 
 
+@app.post("/api/extract_text")
+async def extract_document_text(req: UploadedFilePayload) -> dict:
+    """Extrae texto legible de archivos DOCX, PDF o texto plano para Humanizar o Detectar IA."""
+    name_lower = (req.name or "").lower()
+    mime = (req.mime or "").lower().split(";")[0].strip()
+    raw_b64 = req.data_b64.split(",", 1)[1] if "," in req.data_b64 else req.data_b64
+    try:
+        raw_bytes = base64.b64decode(raw_b64)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Archivo no válido o vacío.")
+
+    if name_lower.endswith(".docx") or "wordprocessingml" in mime:
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+                xml_data = zf.read("word/document.xml")
+            root = ET.fromstring(xml_data)
+            ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+            paras = ["".join(t.text for t in p.findall(".//w:t", ns) if t.text) for p in root.findall(".//w:p", ns)]
+            txt = "\n\n".join(p.strip() for p in paras if p.strip()).strip()
+            if txt:
+                return {"text": txt, "name": req.name}
+        except Exception:
+            pass
+        raise HTTPException(status_code=400, detail="No se pudo leer el contenido de este DOCX.")
+
+    if mime.startswith("text/") or name_lower.endswith((".txt", ".md", ".csv", ".json", ".rtf")):
+        txt = raw_bytes.decode("utf-8", errors="replace").strip()
+        if not txt:
+            raise HTTPException(status_code=400, detail="El archivo de texto está vacío.")
+        return {"text": txt, "name": req.name}
+
+    if name_lower.endswith(".pdf") or mime == "application/pdf":
+        # 1. Intentar pypdf si está disponible en el entorno
+        try:
+            import pypdf  # type: ignore
+            reader = pypdf.PdfReader(io.BytesIO(raw_bytes))
+            pages_txt = [(pg.extract_text() or "").strip() for pg in reader.pages]
+            joined = "\n\n".join(p for p in pages_txt if p).strip()
+            if len(joined) > 20:
+                return {"text": joined, "name": req.name}
+        except Exception:
+            pass
+
+        # 2. Respaldo multimodal con Gemini para PDFs complejos o escaneados
+        api_key = _get_api_key()
+        model = _resolve_model(None)
+        clean_b64 = base64.b64encode(raw_bytes).decode("ascii")
+        timeout = httpx.Timeout(connect=10.0, read=60.0, write=20.0, pool=10.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await _post_gemini_json(
+                client,
+                model,
+                api_key,
+                {
+                    "contents": [{
+                        "role": "user",
+                        "parts": [
+                            {"inlineData": {"mimeType": "application/pdf", "data": clean_b64}},
+                            {"text": "Extrae TODO el texto legible de este PDF tal cual está escrito (en párrafos ordenados), sin resumir y sin añadir comentarios ni encabezados tuyos."},
+                        ],
+                    }],
+                    "generationConfig": {"temperature": 0.1},
+                },
+                pace_seconds=0.3,
+            )
+        if resp.status_code == 200:
+            out_txt = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
+            if out_txt:
+                return {"text": out_txt, "name": req.name}
+        raise HTTPException(status_code=502, detail="No se pudo extraer texto de este PDF.")
+
+    raise HTTPException(status_code=400, detail="Formato no compatible. Sube PDF, DOCX o TXT.")
+
+
 @app.post("/api/detect")
 async def detect_ai(req: DetectRequest) -> dict:
     if _word_count(req.text) > DETECTOR_MAX_WORDS:

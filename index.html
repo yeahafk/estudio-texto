@@ -9,7 +9,58 @@
   <link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;600;700&family=Montserrat:wght@600;700;800&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
+    body.dark-mode {
+      background-color: #09090b !important;
+      color: #f4f4f5 !important;
+    }
+    body.dark-mode .bg-white {
+      background-color: #18181b !important;
+      color: #f4f4f5 !important;
+    }
+    body.dark-mode .bg-zinc-50,
+    body.dark-mode .bg-zinc-50\/80,
+    body.dark-mode .bg-zinc-50\/60,
+    body.dark-mode .bg-zinc-50\/50,
+    body.dark-mode .bg-zinc-50\/40,
+    body.dark-mode .bg-zinc-100,
+    body.dark-mode .bg-zinc-200\/75,
+    body.dark-mode .bg-zinc-200\/80,
+    body.dark-mode .bg-zinc-200\/70 {
+      background-color: #27272a !important;
+    }
+    body.dark-mode .border-zinc-200,
+    body.dark-mode .border-zinc-200\/80,
+    body.dark-mode .border-zinc-200\/70,
+    body.dark-mode .border-zinc-100,
+    body.dark-mode .border-zinc-300 {
+      border-color: #3f3f46 !important;
+    }
+    body.dark-mode .text-zinc-950,
+    body.dark-mode .text-zinc-900,
+    body.dark-mode .text-zinc-800,
+    body.dark-mode .text-zinc-700 {
+      color: #f4f4f5 !important;
+    }
+    body.dark-mode .text-zinc-600,
+    body.dark-mode .text-zinc-500,
+    body.dark-mode .text-zinc-400 {
+      color: #a1a1aa !important;
+    }
+    body.dark-mode input:not([type="color"]):not([type="range"]),
+    body.dark-mode textarea,
+    body.dark-mode select {
+      background-color: #111113 !important;
+      color: #f4f4f5 !important;
+      border-color: #3f3f46 !important;
+    }
+    body.dark-mode .main-tab-btn.bg-white,
+    body.dark-mode .tone-pill.bg-white,
+    body.dark-mode .std-pill.bg-white {
+      background-color: #3f3f46 !important;
+      color: #ffffff !important;
+    }
     .switch-track {
       position: relative;
       width: 38px;
@@ -78,11 +129,21 @@
           Presentaciones
         </button>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2.5">
         <button id="btnStaticConfig" type="button" class="hidden text-xs font-medium px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100 transition">
           Configurar conexión
         </button>
         <div id="globalStatus" class="text-xs font-medium text-zinc-500">Listo</div>
+        <button id="btnThemeToggle" type="button" title="Cambiar modo claro / oscuro" aria-label="Cambiar modo claro / oscuro"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100 shadow-2xs transition">
+          <svg id="iconSun" class="w-4 h-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="iconMoon" class="w-4 h-4 text-sky-400 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
       </div>
     </nav>
 
@@ -280,8 +341,12 @@
         <div class="flex flex-col bg-white rounded-2xl border border-zinc-200/80 shadow-xs overflow-hidden focus-within:border-zinc-400 transition">
           <div class="flex items-center justify-between px-4 py-3 bg-zinc-50/60 border-b border-zinc-100 gap-2 flex-wrap">
             <span class="text-sm font-medium text-zinc-800">Tu texto</span>
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
               <span id="inCounter" class="text-xs tabular-nums text-zinc-400 mr-1">0 palabras · máx 2.000 humanizar / 3.000 detector</span>
+              <label for="rewriteFileInput" class="cursor-pointer px-2.5 py-1 rounded-lg text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-white transition">
+                Subir PDF / DOCX
+                <input id="rewriteFileInput" type="file" accept=".pdf,.docx,.txt,.md,.csv" class="hidden" />
+              </label>
               <button id="btnClear" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">Limpiar</button>
               <button id="btnPaste" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">Pegar</button>
             </div>
@@ -899,17 +964,20 @@
 
         </div>
 
-        <!-- CHATBOT ASISTENTE DE PRESENTACIÓN AL LADO -->
-        <aside id="presChatPanel" class="lg:col-span-4 lg:sticky lg:top-6 bg-white rounded-2xl border border-zinc-200/80 shadow-xs flex flex-col overflow-hidden">
-          <div class="px-4 py-3.5 border-b border-zinc-100 flex items-center justify-between gap-2">
+        <!-- CHATBOT ASISTENTE DE PRESENTACIÓN AL LADO (siempre visible de arriba a abajo sin llegar abajo del todo) -->
+        <aside id="presChatPanel" class="lg:col-span-4 lg:sticky lg:top-5 lg:max-h-[calc(100vh-4.5rem)] bg-white rounded-2xl border border-zinc-200/80 shadow-xs flex flex-col overflow-hidden">
+          <div class="px-4 py-3 border-b border-zinc-100 flex items-center justify-between gap-2 shrink-0">
             <div>
               <h3 class="text-sm font-semibold text-zinc-900">Chatbot de presentación</h3>
               <p class="text-[11px] text-zinc-500">Pídele cambiar el formato, tono, páginas o diseño.</p>
             </div>
-            <button id="btnClearPresChat" type="button" class="text-xs font-medium text-zinc-400 hover:text-zinc-700 transition">Limpiar</button>
+            <div class="flex items-center gap-2">
+              <button id="btnCloseFloatingChat" type="button" class="hidden text-xs font-medium px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700">Cerrar</button>
+              <button id="btnClearPresChat" type="button" class="text-xs font-medium text-zinc-400 hover:text-zinc-700 transition">Limpiar</button>
+            </div>
           </div>
 
-          <div id="presChatMessages" class="p-4 space-y-3 h-[420px] lg:h-[520px] overflow-y-auto bg-zinc-50/40 text-sm">
+          <div id="presChatMessages" class="p-4 space-y-3 flex-1 min-h-[240px] lg:min-h-[280px] overflow-y-auto bg-zinc-50/40 text-sm">
             <div class="bg-white border border-zinc-200/80 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs text-zinc-700 leading-relaxed shadow-2xs">
               Dime qué quieres ajustar de tu presentación: cambiar el formato, hacerlo más corto o visual, añadir páginas, cambiar una diapositiva concreta o pasarlo a texto oral.
             </div>
@@ -4581,6 +4649,120 @@
         </div>
       `;
     });
+
+    // Botón flotante de Chatbot accesible desde cualquier parte de la página (un poco elevado del fondo)
+    const floatingChatBtn = document.createElement('button');
+    floatingChatBtn.id = 'btnFloatingChatToggle';
+    floatingChatBtn.type = 'button';
+    floatingChatBtn.textContent = 'Chatbot · Preguntar';
+    floatingChatBtn.className = 'fixed bottom-6 right-5 z-40 px-4 py-2.5 rounded-full text-xs font-semibold bg-zinc-950 hover:bg-zinc-800 text-white shadow-xl border border-white/15 transition';
+    document.body.appendChild(floatingChatBtn);
+
+    function setFloatingChatOpen(open) {
+      const panel = $('presChatPanel');
+      if (!panel) return;
+      if (open) {
+        document.querySelector('[data-main-tab="slides"]')?.click();
+        panel.classList.add('fixed', 'top-14', 'bottom-16', 'right-4', 'w-[calc(100%-2rem)]', 'max-w-sm', 'z-40', 'shadow-2xl');
+        panel.classList.remove('lg:col-span-4', 'lg:sticky', 'lg:top-5');
+        if ($('btnCloseFloatingChat')) $('btnCloseFloatingChat').classList.remove('hidden');
+        setTimeout(() => $('presChatInput')?.focus(), 50);
+      } else {
+        panel.classList.remove('fixed', 'top-14', 'bottom-16', 'right-4', 'w-[calc(100%-2rem)]', 'max-w-sm', 'z-40', 'shadow-2xl');
+        panel.classList.add('lg:col-span-4', 'lg:sticky', 'lg:top-5');
+        if ($('btnCloseFloatingChat')) $('btnCloseFloatingChat').classList.add('hidden');
+      }
+    }
+    floatingChatBtn.addEventListener('click', () => {
+      const isOpen = $('presChatPanel')?.classList.contains('fixed');
+      setFloatingChatOpen(!isOpen);
+    });
+    if ($('btnCloseFloatingChat')) {
+      $('btnCloseFloatingChat').addEventListener('click', () => setFloatingChatOpen(false));
+    }
+
+    // Modo claro / oscuro con botón de cielo y luna arriba a la derecha
+    function applyUiTheme(dark) {
+      document.body.classList.toggle('dark-mode', Boolean(dark));
+      if ($('iconSun')) $('iconSun').classList.toggle('hidden', Boolean(dark));
+      if ($('iconMoon')) $('iconMoon').classList.toggle('hidden', !dark);
+      localStorage.setItem('ui_dark_mode', dark ? '1' : '0');
+    }
+    applyUiTheme(localStorage.getItem('ui_dark_mode') === '1');
+    if ($('btnThemeToggle')) {
+      $('btnThemeToggle').addEventListener('click', () => {
+        applyUiTheme(!document.body.classList.contains('dark-mode'));
+      });
+    }
+
+    // Subir PDF / DOCX / TXT en Humanizar y Detector de IA
+    if ($('rewriteFileInput')) {
+      $('rewriteFileInput').addEventListener('change', async () => {
+        const file = $('rewriteFileInput').files?.[0];
+        if (!file) return;
+        $('globalStatus').textContent = `Leyendo ${file.name}...`;
+        try {
+          const nameLower = file.name.toLowerCase();
+          let extracted = '';
+          if (nameLower.endsWith('.txt') || nameLower.endsWith('.md') || nameLower.endsWith('.csv')) {
+            extracted = await file.text();
+          } else if (nameLower.endsWith('.docx') && window.JSZip) {
+            const buf = await file.arrayBuffer();
+            const zip = await window.JSZip.loadAsync(buf);
+            const docXml = await zip.file('word/document.xml')?.async('string');
+            if (docXml) {
+              const doc = new DOMParser().parseFromString(docXml, 'application/xml');
+              const paras = Array.from(doc.getElementsByTagNameNS('*', 'p')).map((p) =>
+                Array.from(p.getElementsByTagNameNS('*', 't')).map((t) => t.textContent || '').join('')
+              );
+              extracted = paras.map((s) => s.trim()).filter(Boolean).join('\n\n');
+            }
+          }
+
+          if (!extracted) {
+            const payload = await readCanvaFilePayload(file);
+            if (staticMode && !remoteUrl) {
+              if (!directApiKey) {
+                $('staticSetupBox').classList.remove('hidden');
+                throw new Error('Configura tu API key para leer PDFs en modo estático');
+              }
+              const j = await postDirectGeminiJsonWithRetry({
+                contents: [{
+                  role: 'user',
+                  parts: [
+                    { inlineData: { mimeType: payload.mime || 'application/pdf', data: payload.data_b64 } },
+                    { text: 'Extrae TODO el texto legible de este documento sin resumir y sin comentarios.' },
+                  ],
+                }],
+                generationConfig: { temperature: 0.1 },
+              });
+              extracted = j?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+            } else {
+              const resp = await fetch(`${backendBase}/api/extract_text`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+              });
+              const d = await resp.json();
+              if (!resp.ok) throw new Error(d.detail || 'No se pudo leer el documento');
+              extracted = d.text || '';
+            }
+          }
+
+          if (!extracted.trim()) throw new Error('No se encontró texto legible en el archivo');
+          $('inputText').value = extracted.trim();
+          if (typeof updateInputStats === 'function') updateInputStats();
+          if (typeof scheduleLiveDetect === 'function') scheduleLiveDetect();
+          $('globalStatus').textContent = 'Documento cargado';
+          showToast(`Texto extraído de ${file.name}`);
+        } catch (err) {
+          $('globalStatus').textContent = 'Aviso';
+          showToast(err.message || 'No se pudo extraer texto del archivo');
+        } finally {
+          $('rewriteFileInput').value = '';
+        }
+      });
+    }
   </script>
 </body>
 </html>

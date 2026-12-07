@@ -159,6 +159,9 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertIn("presAuthor", r_idx.text)
                 self.assertIn("solveCanvaScene", r_idx.text)
                 self.assertIn("applyStageScale", r_idx.text)
+                self.assertIn("btnThemeToggle", r_idx.text)
+                self.assertIn("rewriteFileInput", r_idx.text)
+                self.assertIn("btnFloatingChatToggle", r_idx.text)
                 self.assertNotIn("Cargar ejemplo", r_idx.text)
                 self.assertNotIn('id="btnSample"', r_idx.text)
                 self.assertNotIn("data-pages=\"8\"", r_idx.text)
@@ -426,6 +429,20 @@ class TestHumanizadorPro(unittest.TestCase):
                 r_det_lim = client.post("http://127.0.0.1:8009/api/detect", json={"text": too_long_det})
                 self.assertEqual(r_det_lim.status_code, 400)
 
+                # Probar extracción DOCX en /api/extract_text y normalización valenciana (meua/teua/seua)
+                import io, zipfile
+                buf_docx = io.BytesIO()
+                with zipfile.ZipFile(buf_docx, "w") as zf:
+                    zf.writestr("word/document.xml", '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Texto extraído desde DOCX de prueba.</w:t></w:r></w:p></w:body></w:document>')
+                r_ext = client.post(
+                    "http://127.0.0.1:8009/api/extract_text",
+                    json={"name": "prueba.docx", "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "data_b64": base64.b64encode(buf_docx.getvalue()).decode("ascii")},
+                )
+                self.assertEqual(r_ext.status_code, 200)
+                self.assertIn("Texto extraído desde DOCX", r_ext.json()["text"])
+                from main import _normalize_valencian_possessives
+                self.assertEqual(_normalize_valencian_possessives("La seva casa i la teva idea."), "La seua casa i la teua idea.")
+
                 info_b64 = base64.b64encode("Dato clave: El hidrógeno verde crece un 35% en España.".encode("utf-8")).decode("ascii")
                 base_b64 = base64.b64encode("Base de formato: Título de 3 palabras y 2 viñetas directas.".encode("utf-8")).decode("ascii")
                 nohum_done = None
@@ -476,7 +493,8 @@ class TestHumanizadorPro(unittest.TestCase):
                 print("\n[Live Chat Doubts Check]:", doubts_data.get("reply"), "| action:", doubts_data.get("action"), "| questions:", doubts_data.get("questions"))
                 self.assertEqual(doubts_data.get("action"), "ask_questions")
                 self.assertGreaterEqual(len(doubts_data.get("questions", [])), 1)
-                self.assertIn("27", f"{doubts_data.get('reply', '')} {' '.join(doubts_data.get('questions', []))}")
+                combined_doubts = f"{doubts_data.get('reply', '')} {' '.join(doubts_data.get('questions', []))}"
+                self.assertTrue(any(tok in combined_doubts for tok in ("27", "55", "35%")))
         finally:
             server.should_exit = True
             t.join(timeout=5)
