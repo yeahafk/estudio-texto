@@ -151,6 +151,11 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertIn("presHumanState", r_idx.text)
                 self.assertIn("Preguntar dudas", r_idx.text)
                 self.assertIn("Revisar ajustes y dudas", r_idx.text)
+                self.assertIn("canvaEditorSection", r_idx.text)
+                self.assertIn("canvaStage", r_idx.text)
+                self.assertIn("canvaPersonalizeInput", r_idx.text)
+                self.assertIn("btnApplyCanvaToEditor", r_idx.text)
+                self.assertIn("Descargar PDF (16:9)", r_idx.text)
                 self.assertNotIn("Cargar ejemplo", r_idx.text)
                 self.assertNotIn('id="btnSample"', r_idx.text)
                 self.assertNotIn("data-pages=\"8\"", r_idx.text)
@@ -331,6 +336,7 @@ class TestHumanizadorPro(unittest.TestCase):
                         "files": [{"name": "mi_canva.txt", "mime": "text/plain", "data_b64": canva_sample_b64}],
                         "canva_url": "",
                         "pasted_text": "Fondo azul marino minimalista con tarjetas blancas redondeadas.",
+                        "personalization": "Hazlo más oscuro con acento turquesa y frases de máximo 12 palabras.",
                     },
                 )
                 self.assertEqual(r_canva.status_code, 200)
@@ -339,6 +345,12 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertTrue(canva_data.get("style_summary"))
                 self.assertTrue(canva_data.get("visual_theme"))
                 self.assertTrue(canva_data.get("prompt_blueprint"))
+                self.assertIsInstance(canva_data.get("palette"), dict)
+                self.assertTrue(str(canva_data["palette"].get("bg", "")).startswith("#"))
+                self.assertIsInstance(canva_data.get("typography"), dict)
+                self.assertTrue(canva_data["typography"].get("heading_font"))
+                self.assertIsInstance(canva_data.get("design_dna"), dict)
+                self.assertTrue(canva_data.get("personalized_feedback"))
 
             canva_pres_done = None
             canva_pres_ev = ""
@@ -395,6 +407,7 @@ class TestHumanizadorPro(unittest.TestCase):
                 print("\n[Live Presentation Chat]:", chat_data.get("reply"), "| action:", chat_data.get("action"))
                 self.assertEqual(chat_data.get("action"), "update_slides")
                 self.assertGreaterEqual(len(chat_data.get("slides", [])), 3)
+                self.assertIn("layout", chat_data["slides"][0])
 
             # Verificar límites (2000 humanizer, 3000 detector) y archivos info/base + humanize_copy=False
             with httpx.Client(timeout=60.0) as client:

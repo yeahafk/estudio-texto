@@ -789,7 +789,7 @@ async def _post_gemini_json(
     headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     if pace_seconds > 0:
         await asyncio.sleep(pace_seconds)
-    fallback_models = [model, model, "gemini-flash-lite-latest", "gemini-3.1-flash-lite"]
+    fallback_models = [model, "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"]
     resp = None
     for attempt, cur_model in enumerate(fallback_models):
         url = f"{GEMINI_API_BASE}/models/{cur_model}:generateContent"
@@ -833,7 +833,7 @@ async def _iter_gemini_tokens(
         await asyncio.sleep(pace_seconds)
 
     emitted_so_far = ""
-    fallback_models = [model, model, "gemini-flash-lite-latest", "gemini-3.1-flash-lite"]
+    fallback_models = [model, "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"]
     for attempt, cur_model in enumerate(fallback_models):
         url = f"{GEMINI_API_BASE}/models/{cur_model}:streamGenerateContent?alt=sse"
         cur_parts = list(extra_parts) if extra_parts else []
@@ -1019,6 +1019,7 @@ class CanvaAnalyzeRequest(BaseModel):
     files: list[UploadedFilePayload] = Field(default_factory=list)
     canva_url: str = Field(default="")
     pasted_text: str = Field(default="")
+    personalization: str = Field(default="")
 
 
 class PresentationRequest(BaseModel):
@@ -1029,6 +1030,7 @@ class PresentationRequest(BaseModel):
     audience_level: str = Field(default="")
     requirements: str = Field(default="")
     canva_example_analysis: str = Field(default="")
+    visual_theme: dict | None = None
     canva_example_files: list[UploadedFilePayload] = Field(default_factory=list)
     info_files: list[UploadedFilePayload] = Field(default_factory=list)
     base_files: list[UploadedFilePayload] = Field(default_factory=list)
@@ -1114,7 +1116,7 @@ def build_presentation_system_prompt(req: PresentationRequest) -> str:
         else ""
     )
     design_rule = (
-        "DISENO_CANVA: sugiere el tipo de plantilla/distribución en Canva (ej. Portada limpia, 3 columnas, Dato grande, Comparativa, Línea temporal) | Buscar en Canva: 2-4 palabras clave para foto o gráfico."
+        "DISENO_CANVA: (OBLIGATORIO en TODAS las páginas, incluida la página 1) sugiere el tipo de plantilla/distribución en Canva (ej. Portada limpia, 3 columnas, Dato grande, Comparativa, Línea temporal) | Buscar en Canva: 2-4 palabras clave para foto o gráfico."
         if req.include_canva_tips
         else ""
     )
@@ -1125,12 +1127,16 @@ def build_presentation_system_prompt(req: PresentationRequest) -> str:
         else "2. REDACCIÓN ESTÁNDAR SIN HUMANIZAR: Redacta de forma directa, informativa y ordenada, sin forzar expresiones coloquiales ni trucos anti-detección."
     )
 
+    theme_block = ""
+    if req.visual_theme:
+        theme_block = f"\nESTÉTICA / PALETA ACTIVA DEL EDITOR CANVA: {json.dumps(req.visual_theme, ensure_ascii=False)}\n"
+
     return f"""Eres un diseñador de presentaciones en Canva y redactor en español.
-Tu trabajo es crear el contenido listo para copiar y pegar en Canva, página por página.
+Tu trabajo es crear el contenido y la composición visual lista para nuestro editor tipo Canva, página por página.
 Si el usuario adjunta archivos para sacar información, extrae de ahí los datos clave. Si adjunta archivos para basarse, imita su enfoque, estructura o estilo.
 
 ESTÁNDAR ELEGIDO:
-{std_desc}{audience_line}{req_block}{canva_ref_block}
+{std_desc}{audience_line}{req_block}{canva_ref_block}{theme_block}
 
 REGLAS PARA CANVA (ESTRICTO):
 1. TÍTULO Y TEXTO EN PANTALLA: En cada página pon primero un título corto (máx. 6 palabras), subtítulo breve (opcional, máx. 10 palabras) y luego el texto. {slide_word_rule}
@@ -1139,12 +1145,37 @@ REGLAS PARA CANVA (ESTRICTO):
 ===PAGINA X===
 TITULO: <título corto para Canva>
 SUBTITULO: <subtítulo breve o vacío>
+LAYOUT_CANVA: <elige UNO entre: cover | cards | two-col | big-stat | split-image | clean-text>
+ETIQUETA: <etiqueta breve superior ej. 01 · CONTEXTO, o el dato grande si LAYOUT_CANVA es big-stat ej. 47%>
+PALETA: {{"bg":"#...","surface":"#...","text":"#...","accent":"#..."}}
 TEXTO_CANVA:
-<texto o puntos cortos para pegar en Canva>
+<texto o puntos cortos separados por salto de línea para pegar en Canva>
 {notes_rule}
 {design_rule}
 
 Devuelve ÚNICAMENTE los bloques ===PAGINA X=== solicitados, sin saludos ni despedidas."""
+
+
+_VALID_LAYOUTS = {"cover", "cards", "two-col", "big-stat", "split-image", "clean-text"}
+
+
+def _safe_parse_palette(raw_val: str) -> dict | None:
+    if not raw_val:
+        return None
+    try:
+        m = re.search(r"\{.*\}", raw_val)
+        if not m:
+            return None
+        obj = json.loads(m.group(0))
+        if isinstance(obj, dict) and any(str(v).startswith("#") for v in obj.values()):
+            return {
+                k: str(v).strip()
+                for k, v in obj.items()
+                if k in {"bg", "surface", "text", "muted", "accent"} and re.match(r"^#[0-9a-fA-F]{3,8}$", str(v).strip())
+            }
+    except Exception:
+        pass
+    return None
 
 
 def parse_presentation_slides(
@@ -1164,8 +1195,11 @@ def parse_presentation_slides(
 
         title_m = re.search(r"^(?:[-*]\s+)?\*{0,2}T[IÍ]TULO\*{0,2}:\s*(.+)$", body, re.MULTILINE | re.IGNORECASE)
         sub_m = re.search(r"^(?:[-*]\s+)?\*{0,2}SUBT[IÍ]TULO\*{0,2}:\s*(.*)$", body, re.MULTILINE | re.IGNORECASE)
+        layout_m = re.search(r"^(?:[-*]\s+)?\*{0,2}LAYOUT_CANVA\*{0,2}:\s*(.+)$", body, re.MULTILINE | re.IGNORECASE)
+        kicker_m = re.search(r"^(?:[-*]\s+)?\*{0,2}ETIQUETA\*{0,2}:\s*(.*)$", body, re.MULTILINE | re.IGNORECASE)
+        palette_m = re.search(r"^(?:[-*]\s+)?\*{0,2}PALETA\*{0,2}:\s*(.+)$", body, re.MULTILINE | re.IGNORECASE)
         canva_m = re.search(
-            r"^(?:[-*]\s+)?\*{0,2}TEXTO_CANVA\*{0,2}:\s*\n?(.*?)(?=\n(?:[-*]\s+)?\*{0,2}(?:GUION|GUI[OÓ]N|DISE[NÑ]O[_ ]CANVA)\*{0,2}:|\Z)",
+            r"^(?:[-*]\s+)?\*{0,2}TEXTO_CANVA\*{0,2}:\s*\n?(.*?)(?=\n(?:[-*]\s+)?\*{0,2}(?:GUION|GUI[OÓ]N|DISE[NÑ]O[_ ]CANVA|LAYOUT_CANVA|ETIQUETA|PALETA)\*{0,2}:|\Z)",
             body,
             re.DOTALL | re.MULTILINE | re.IGNORECASE,
         )
@@ -1180,6 +1214,15 @@ def parse_presentation_slides(
         subtitle = sub_m.group(1).strip().strip("*\"") if sub_m else ""
         if subtitle.lower() in {"(vacío)", "vacío", "ninguno", "-"}:
             subtitle = ""
+
+        layout_raw = (layout_m.group(1).strip().lower() if layout_m else "")
+        layout = layout_raw if layout_raw in _VALID_LAYOUTS else ("cover" if page_num == 1 else "cards")
+
+        kicker = kicker_m.group(1).strip().strip("*\"") if kicker_m else ""
+        if kicker.lower() in {"(vacío)", "vacío", "ninguno", "-"}:
+            kicker = ""
+
+        slide_palette = _safe_parse_palette(palette_m.group(1)) if palette_m else None
 
         canva_text = canva_m.group(1).strip() if canva_m else ""
         speaker_notes = guion_m.group(1).strip() if guion_m else ""
@@ -1209,14 +1252,24 @@ def parse_presentation_slides(
         if canva_text:
             canva_text = _cap_words(canva_text, MAX_SLIDE_WORDS)
 
-        slides.append({
+        entry = {
             "page": page_num,
             "title": title,
             "subtitle": subtitle,
+            "layout": layout,
+            "kicker": kicker,
+            "palette": slide_palette,
             "canva_text": canva_text,
             "speaker_notes": speaker_notes,
             "canva_design": canva_design,
-        })
+        }
+        prev = next((x for x in slides if x["page"] == page_num), None)
+        if prev is not None:
+            for k in ("title", "subtitle", "layout", "kicker", "palette", "canva_text", "speaker_notes", "canva_design"):
+                if entry.get(k):
+                    prev[k] = entry[k]
+        else:
+            slides.append(entry)
 
     return slides
 
@@ -1368,7 +1421,20 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
                 "slides_so_far": parse_presentation_slides("\n\n".join(all_raw_parts), req.humanize_copy, protected_terms),
             })
 
+    _DEFAULT_DESIGN_BY_LAYOUT = {
+        "cover": "Portada limpia con título protagonista centrado y acento visual",
+        "cards": "Tarjetas limpias organizadas en cuadrícula equilibrada",
+        "two-col": "Dos columnas comparativas con contraste claro",
+        "big-stat": "Número o dato protagonista grande a la izquierda y explicación a la derecha",
+        "split-image": "Texto breve a la izquierda con imagen 16:9 enmarcada a la derecha",
+        "clean-text": "Diseño editorial limpio con barra lateral de acento",
+    }
+
     final_slides = parse_presentation_slides("\n\n".join(all_raw_parts), req.humanize_copy, protected_terms)
+    if req.include_canva_tips:
+        for s in final_slides:
+            if not s.get("canva_design"):
+                s["canva_design"] = _DEFAULT_DESIGN_BY_LAYOUT.get(s.get("layout", "cards"), _DEFAULT_DESIGN_BY_LAYOUT["cards"])
     yield _sse("done", {
         "mode": "slides",
         "slides": final_slides,
@@ -1756,23 +1822,42 @@ async def analyze_canva_example(req: CanvaAnalyzeRequest) -> dict:
         parts.append({"text": f"[CONTENIDO PEGADO DEL CANVA]\n{req.pasted_text.strip()[:25000]}"})
     if url_text:
         parts.append({"text": f"[INFORMACIÓN EXTRAÍDA DEL ENLACE ({req.canva_url.strip()})]\n{url_text}"})
+    if req.personalization.strip():
+        parts.append({"text": f"[PERSONALIZACIÓN QUE QUIERE EL USUARIO]\n{req.personalization.strip()}"})
 
-    sys_prompt = """Eres un diseñador experto en Canva y analista editorial.
-Analiza a fondo la presentación de Canva proporcionada (sus PDFs, imágenes/capturas, diapositivas PPTX o texto) y extrae su plantilla de estilo para poder crear otra presentación nueva sobre cualquier tema imitando exactamente este Canva.
+    sys_prompt = """Eres un director de arte experto en Canva y diseñador editorial generativo.
+Analiza a fondo la presentación de Canva proporcionada (sus PDFs, capturas reales, diapositivas PPTX o descripción) y, teniendo en cuenta cualquier preferencia de personalización del usuario, genera un SISTEMA DE DISEÑO VISUAL REALISTA, ESPECÍFICO Y PERSONALIZADO listo para replicarse en un editor 16:9.
 
 Devuelve ÚNICAMENTE un JSON válido con estas claves exactas:
 {
-  "style_summary": "Resumen claro en 2-4 frases del estilo general, ritmo, enfoque pedagógico/visual y tono de esta presentación de Canva.",
-  "visual_theme": "Descripción precisa de colores dominantes, tipo de fondo, tipografía, uso de columnas/tarjetas/viñetas/datos grandes e iconografía vista en el Canva.",
-  "slide_structure": ["Pág 1: tipo de diseño y función (ej. Portada minimalista con título centrado y foto de fondo)", "Pág 2: ..."],
-  "tone_and_writing": "Cómo están escritos los títulos y textos (frases cortas, preguntas, datos en negrita, tono cercano o formal).",
-  "detected_pages": entero con el número aproximado de páginas vistas o null,
-  "suggested_min_words": entero mínimo recomendado por diapositiva según la densidad vista o null,
-  "suggested_max_words": entero máximo recomendado por diapositiva según la densidad vista o null,
-  "prompt_blueprint": "Instrucciones concretas y accionables (en un bloque corto) para que el generador recree fielmente este mismo formato, densidad de palabras y estilo visual de Canva en un tema nuevo."
+  "style_summary": "Diagnóstico específico en 2-3 frases del estilo, ritmo y personalidad visual de este Canva.",
+  "visual_theme": "Descripción concreta de colores, jerarquía visual, uso de espacio en blanco, bordes y tarjetas.",
+  "personalized_feedback": "Recomendación específica y personalizada para mejorar o adaptar este estilo a lo que pide el usuario.",
+  "palette": {
+    "bg": "#hex color real dominante de fondo (ej. #0f172a o #f7f3eb)",
+    "surface": "#hex color real de tarjetas o cajas sobre el fondo",
+    "text": "#hex color principal de lectura con alto contraste respecto a bg/surface",
+    "muted": "#hex color secundario para subtítulos",
+    "accent": "#hex color llamativo para botones, badges o cifras grandes"
+  },
+  "typography": {
+    "heading_font": "Una de estas fuentes reales: Plus Jakarta Sans | Playfair Display | Space Grotesk | Montserrat | Lora",
+    "body_font": "Una de estas fuentes reales: Plus Jakarta Sans | Inter | Lora",
+    "preset": "una clave exacta entre: modern | editorial | bold | minimal"
+  },
+  "design_dna": {
+    "density": "minimalista | equilibrada | informativa",
+    "layout_sequence": ["cover", "cards", "two-col", "big-stat", "split-image"]
+  },
+  "slide_structure": ["Pág 1: tipo de composición, jerarquía y propósito", "Pág 2: ..."],
+  "tone_and_writing": "Cómo están redactados los títulos, subtítulos y cuerpo.",
+  "detected_pages": entero o null,
+  "suggested_min_words": entero o null,
+  "suggested_max_words": entero o null,
+  "prompt_blueprint": "Instrucciones concretas y accionables para recrear exactamente este diseño y estructura en el editor Canva."
 }"""
 
-    parts.append({"text": "Analiza este ejemplo de Canva en detalle y devuelve el JSON."})
+    parts.append({"text": "Analiza este Canva en detalle, extrae colores hex exactos, fuentes y secuencia de layouts y devuelve el JSON."})
 
     timeout = httpx.Timeout(connect=10.0, read=90.0, write=30.0, pool=10.0)
     async with httpx.AsyncClient(timeout=timeout) as client:
@@ -1802,6 +1887,27 @@ Devuelve ÚNICAMENTE un JSON válido con estas claves exactas:
 
     if url_warning:
         parsed["warning"] = url_warning
+
+    # Garantizar estructura completa de palette/typography/design_dna para el editor visual
+    raw_pal = parsed.get("palette") if isinstance(parsed.get("palette"), dict) else {}
+    parsed["palette"] = {
+        "bg": raw_pal.get("bg") or "#0f172a",
+        "surface": raw_pal.get("surface") or "#1e293b",
+        "text": raw_pal.get("text") or "#f8fafc",
+        "muted": raw_pal.get("muted") or "#cbd5e1",
+        "accent": raw_pal.get("accent") or "#38bdf8",
+    }
+    raw_typo = parsed.get("typography") if isinstance(parsed.get("typography"), dict) else {}
+    parsed["typography"] = {
+        "heading_font": raw_typo.get("heading_font") or "Plus Jakarta Sans",
+        "body_font": raw_typo.get("body_font") or "Plus Jakarta Sans",
+        "preset": raw_typo.get("preset") or "modern",
+    }
+    raw_dna = parsed.get("design_dna") if isinstance(parsed.get("design_dna"), dict) else {}
+    parsed["design_dna"] = {
+        "density": raw_dna.get("density") or "equilibrada",
+        "layout_sequence": raw_dna.get("layout_sequence") or ["cover", "cards", "two-col", "big-stat"],
+    }
     return parsed
 
 
@@ -1820,6 +1926,7 @@ class PresentationChatRequest(BaseModel):
     min_words_per_slide: int | None = None
     max_words_per_slide: int | None = None
     canva_example_analysis: str = Field(default="")
+    visual_theme: dict | None = None
     info_files: list[UploadedFilePayload] = Field(default_factory=list)
     base_files: list[UploadedFilePayload] = Field(default_factory=list)
     canva_example_files: list[UploadedFilePayload] = Field(default_factory=list)
@@ -1866,13 +1973,13 @@ async def presentation_chat_endpoint(req: PresentationChatRequest) -> dict:
         else "4. Redacta de forma directa, clara y estándar sin aplicar estilos de humanización anti-detección."
     )
 
-    sys_prompt = f"""Eres un asistente experto en presentaciones de Canva integrado justo al lado del editor del usuario.
-Tienes acceso completo a TODO lo que el usuario ha puesto en la configuración de la presentación (tema, tipo, estándar personalizado, número de páginas, mínimo y máximo de palabras, curso/público, requisitos, archivos de información/base/Canva ejemplo y el estado actual de las diapositivas).
+    sys_prompt = f"""Eres un asistente experto en presentaciones de Canva integrado justo al lado del editor visual 16:9 del usuario.
+Tienes acceso completo a TODO lo que el usuario ha puesto en la configuración de la presentación (tema, tipo, estándar personalizado, número de páginas, mínimo y máximo de palabras, curso/público, requisitos, archivos, el tema visual actual y todas las diapositivas del editor).
 
 REGLAS IMPORTANTES:
 1. Lee y respeta SIEMPRE todos los parámetros configurados (incluido el mínimo y máximo de palabras por página, número de páginas, público, requisitos y si humanizar texto está activo o desactivado).
 2. SI TIENES DUDAS o ves datos incompletos o contradictorios (por ejemplo: falta el tema, falta saber el curso/enfoque, mínimo de palabras > máximo de palabras, el usuario pide revisar sus ajustes antes de generar, o no queda claro cómo aplicar un requisito o archivo), pon "action": "ask_questions", resume brevemente qué ajustes has leído y haz 1 a 4 preguntas concretas en "reply" y en "questions".
-3. Si todo está claro y el usuario pide generar, modificar formato, cambiar tono, ajustar la longitud al mínimo/máximo, añadir/quitar diapositivas, traducir o pasar a texto oral, pon "action": "update_slides" (o "update_oral") y devuelve TODOS los bloques completos cumpliendo el rango de palabras configurado (máximo {MAX_SLIDES} páginas y máximo {MAX_SLIDE_WORDS} palabras por canva_text). Si solo conversa o pide consejo, pon "action": "reply_only".
+3. Si el usuario pide crear su propio Canva desde cero, cambiar formato, estilo, colores, tipografía, diseño de páginas ("pon tarjetas", "pon dato grande", "cambia a fondo oscuro", etc.), ajustar longitud, añadir/quitar páginas, traducir o pasar a texto oral, pon "action": "update_slides" (o "update_oral") y devuelve TODOS los bloques actualizados con "layout", "kicker" y opcionalmente "theme" con colores hex reales y "font_preset" (`modern` | `editorial` | `bold` | `minimal`). Si solo conversa, pon "action": "reply_only".
 {human_rule_line}
 5. Respeta si include_notes es true/false (a menos que el usuario te pida explícitamente añadir o quitar el guion de lo que decir).
 
@@ -1881,12 +1988,21 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
   "reply": "Mensaje corto, cercano y claro en español explicando qué has leído/cambiado o planteando tus dudas.",
   "action": "ask_questions | update_slides | update_oral | reply_only",
   "questions": ["Pregunta concreta 1 si tienes dudas", "Pregunta 2 (vacío [] si no hay dudas)"],
+  "theme": {{
+    "bg": "#hex fondo o null si no cambia",
+    "surface": "#hex tarjetas o null",
+    "text": "#hex texto principal o null",
+    "accent": "#hex color acento o null",
+    "font_preset": "modern | editorial | bold | minimal"
+  }},
   "slides": [
     {{
       "page": 1,
       "title": "Título corto",
       "subtitle": "Subtítulo breve o cadena vacía",
-      "canva_text": "Texto listo para copiar en Canva",
+      "layout": "cover | cards | two-col | big-stat | split-image | clean-text",
+      "kicker": "Etiqueta superior breve o dato grande si layout es big-stat (ej. 47%)",
+      "canva_text": "Texto listo para copiar en Canva (máx {MAX_SLIDE_WORDS} palabras)",
       "speaker_notes": "Guion hablado si corresponde o cadena vacía",
       "canva_design": "Sugerencia de plantilla Canva y búsqueda si corresponde o cadena vacía"
     }}
@@ -1987,10 +2103,16 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
                     )
             if canva_text:
                 canva_text = _cap_words(canva_text, MAX_SLIDE_WORDS)
+            raw_layout = str(s.get("layout") or "").strip().lower()
+            layout = raw_layout if raw_layout in _VALID_LAYOUTS else ("cover" if idx == 1 else "cards")
+            kicker = str(s.get("kicker") or "").strip()
             clean_slides.append({
                 "page": int(s.get("page") or idx),
                 "title": title,
                 "subtitle": subtitle,
+                "layout": layout,
+                "kicker": kicker,
+                "palette": s.get("palette") if isinstance(s.get("palette"), dict) else None,
                 "canva_text": canva_text,
                 "speaker_notes": speaker_notes,
                 "canva_design": canva_design,
