@@ -220,6 +220,7 @@ Asegúrate de respetar todos estos requisitos (extensión, estructura, conceptos
 {rhythm_rule}
 
 Evita clichés trillados de IA (en el vertiginoso mundo actual, cabe destacar, innovación disruptiva, punto de inflexión, testigo de, fascinante, entramado, potenciar, tapiz, en conclusión, por otro lado, asimismo, no obstante).
+Si el texto está en valenciano o catalán, usa SIEMPRE los posesivos con "u" (meua, teua, seua, meues, teues, seues) y NUNCA con "v" (meva, teva, seva).
 No uses guiones largos (—) ni listas mecánicas de tres adjetivos seguidos.
 Devuelve ÚNICAMENTE el texto reescrito, sin saludos, sin comillas externas y sin explicaciones."""
 
@@ -231,6 +232,17 @@ HUMANIZER_MAX_WORDS = 2000
 DETECTOR_MAX_WORDS = 3000
 MAX_SLIDES = 50
 MAX_SLIDE_WORDS = 250
+
+
+def _normalize_valencian_possessives(text: str) -> str:
+    """Usa siempre formas con 'u' (meua, teua, seua, meues, teues, seues) en lugar de 'v'."""
+    if not text:
+        return text
+    def _rep(m: re.Match) -> str:
+        stem, end = m.group(1), m.group(2)
+        u_ch = "U" if stem.isupper() else "u"
+        return stem[:-1] + u_ch + end
+    return re.sub(r"\b(mev|tev|sev)(a|es)\b", _rep, text, flags=re.IGNORECASE)
 
 
 def _cap_words(text: str, max_words: int = MAX_SLIDE_WORDS) -> str:
@@ -306,7 +318,7 @@ def _strip_robotic_words(text: str, rng: random.Random, protected_terms: set[str
     out = re.sub(r"[ \t]{2,}", " ", out)
     out = re.sub(r"(^|[.!?]\s+)([a-záéíóúñ])", lambda m: m.group(1) + m.group(2).upper(), out)
     out = re.sub(r"^[,;]\s*", "", out, flags=re.MULTILINE)
-    return out.strip()
+    return _normalize_valencian_possessives(out).strip()
 
 
 def _split_sentences_keep_punct(para: str) -> list[str]:
@@ -605,7 +617,7 @@ def _apply_imperfections(text: str, level: int, rng: random.Random) -> str:
             typo = w[:pos] + w[pos + 1] + w[pos] + w[pos + 2 :]
             out = out[:chosen.start(1)] + typo + out[chosen.end(1) :]
 
-    return out
+    return _normalize_valencian_possessives(out)
 
 
 def _target_cv_for_pct(target_ai_pct: int) -> float:
@@ -640,7 +652,7 @@ def postprocess_text(
     out = _apply_imperfections(out, imperfection_level, rng)
     if break_symmetry and target_ai_pct <= 48:
         out = _break_symmetry_and_boost_cv(out, rng, target_cv=_target_cv_for_pct(target_ai_pct))
-    return out
+    return _normalize_valencian_possessives(out)
 
 
 # ---------------------------------------------------------------------------
@@ -1178,7 +1190,7 @@ ESTÁNDAR ELEGIDO:
 {std_desc}{audience_line}{author_line}{req_block}{canva_ref_block}{theme_block}
 
 REGLAS PARA CANVA (ESTRICTO):
-1. TÍTULO Y TEXTO EN PANTALLA: En cada página pon primero un título corto (máx. 6 palabras), subtítulo breve (opcional, máx. 10 palabras) y luego el texto. {slide_word_rule} Nunca dejes frases cortadas a medias ni incompletas.
+1. TÍTULO Y TEXTO EN PANTALLA: En cada página pon primero un título corto (máx. 6 palabras), subtítulo breve (opcional, máx. 10 palabras) y luego el texto. {slide_word_rule} Nunca dejes frases cortadas a medias ni incompletas. Si escribes en valenciano o catalán, usa SIEMPRE posesivos con "u" (meua, teua, seua, meues, teues, seues) y NUNCA con "v".
 {style_rule}
 3. PORTADA LIMPIA EN LA PÁGINA 1 (`LAYOUT_CANVA: cover`): La página 1 es SOLO PORTADA. Pon un título corto y potente, un subtítulo muy breve opcional (máx. 8 palabras), y en `ETIQUETA:` pon el curso o asignatura (sin repetir el nombre del autor dentro de ETIQUETA). PROHIBIDO escribir párrafos largos o textos de bienvenida en `TEXTO_CANVA` de la página 1 (pon solo el curso o 2-4 palabras clave; todo el contenido desarrollado empieza en la página 2).
 4. ELECCIÓN DE DISEÑO VISUAL: Si vas a poner un párrafo continuo único, usa `clean-text` o `split-image`; usa `cards` o `two-col` únicamente cuando separes 2 a 4 puntos cortos en líneas distintas (uno por línea), para que ninguna tarjeta quede vacía.
@@ -1253,8 +1265,8 @@ def parse_presentation_slides(
         )
         diseno_m = re.search(r"^(?:[-*]\s+)?\*{0,2}DISE[NÑ]O[_ ]CANVA\*{0,2}:\s*(.+)$", body, re.MULTILINE | re.IGNORECASE)
 
-        title = title_m.group(1).strip().strip("*\"") if title_m else f"Página {page_num}"
-        subtitle = sub_m.group(1).strip().strip("*\"") if sub_m else ""
+        title = _normalize_valencian_possessives(title_m.group(1).strip().strip("*\"")) if title_m else f"Página {page_num}"
+        subtitle = _normalize_valencian_possessives(sub_m.group(1).strip().strip("*\"")) if sub_m else ""
         if subtitle.lower() in {"(vacío)", "vacío", "ninguno", "-"}:
             subtitle = ""
 
@@ -1270,8 +1282,8 @@ def parse_presentation_slides(
 
         slide_palette = _safe_parse_palette(palette_m.group(1)) if palette_m else None
 
-        canva_text = canva_m.group(1).strip() if canva_m else ""
-        speaker_notes = guion_m.group(1).strip() if guion_m else ""
+        canva_text = _normalize_valencian_possessives(canva_m.group(1).strip()) if canva_m else ""
+        speaker_notes = _normalize_valencian_possessives(guion_m.group(1).strip()) if guion_m else ""
         if speaker_notes.lower() in {"(omitir)", "omitir"}:
             speaker_notes = ""
 
@@ -1648,12 +1660,16 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
                 pass
 
         # 3. Búsqueda gratuita de foto real en Wikimedia Commons + Pollinations 16:9
-        search_q = " ".join(re.findall(r"[A-Za-zÀ-ÿ0-9]+", f"{req.topic} {req.title}")[:5]).strip()
-        if search_q:
+        _stop = {"de", "del", "la", "las", "el", "los", "y", "e", "o", "en", "al", "con", "por", "para", "un", "una", "sobre", "the", "of", "and", "to", "in", "a", "an", "estilo"}
+        topic_tokens = [w for w in re.findall(r"[A-Za-zÀ-ÿ0-9]+", f"{req.topic} {req.title}") if w.lower() not in _stop and len(w) > 2]
+        prompt_tokens = [w for w in re.findall(r"[A-Za-z0-9]+", visual_prompt) if w.lower() not in _stop and len(w) > 3]
+        for cand_q in (" ".join(topic_tokens[:4]).strip(), " ".join(prompt_tokens[:4]).strip()):
+            if not cand_q:
+                continue
             try:
                 wm_url = (
                     f"https://commons.wikimedia.org/w/api.php?action=query&generator=search"
-                    f"&gsrsearch={quote(search_q)}&gsrnamespace=6&gsrlimit=6&prop=imageinfo"
+                    f"&gsrsearch={quote(cand_q)}&gsrnamespace=6&gsrlimit=6&prop=imageinfo"
                     f"&iiprop=url|mime&iiurlwidth=1280&format=json&origin=*"
                 )
                 wmr = await client.get(wm_url, headers={"User-Agent": "EstudioTexto/1.0 (contact@example.com)"}, timeout=8.0)
@@ -2238,13 +2254,13 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
             kicker = str(s.get("kicker") or "").strip()
             clean_slides.append({
                 "page": int(s.get("page") or idx),
-                "title": title,
-                "subtitle": subtitle,
+                "title": _normalize_valencian_possessives(title),
+                "subtitle": _normalize_valencian_possessives(subtitle),
                 "layout": layout,
-                "kicker": kicker,
+                "kicker": _normalize_valencian_possessives(kicker),
                 "palette": s.get("palette") if isinstance(s.get("palette"), dict) else None,
-                "canva_text": canva_text,
-                "speaker_notes": speaker_notes,
+                "canva_text": _normalize_valencian_possessives(canva_text),
+                "speaker_notes": _normalize_valencian_possessives(speaker_notes),
                 "canva_design": canva_design,
             })
         parsed["slides"] = clean_slides

@@ -1694,6 +1694,14 @@
       return String(str || '').replace(/[a-záéíóúñü]+/g, (w) => w.toUpperCase());
     }
 
+    function normalizeValencianPossessives(txt) {
+      if (!txt) return txt;
+      return String(txt).replace(/\b(mev|tev|sev)(a|es)\b/gi, (_, stem, end) => {
+        const u = stem === stem.toUpperCase() ? 'U' : 'u';
+        return stem.slice(0, -1) + u + end;
+      });
+    }
+
     function extractPaletteFromImageDataUrl(dataUrl) {
       return new Promise((resolve) => {
         if (!dataUrl || !dataUrl.startsWith('data:image/')) return resolve(null);
@@ -1764,8 +1772,8 @@
         : (prev && prev.palette ? prev.palette : null);
       return {
         page: (s && s.page) || (idx + 1),
-        title: (s && s.title) || `Página ${idx + 1}`,
-        subtitle: (s && s.subtitle) || '',
+        title: normalizeValencianPossessives((s && s.title) || `Página ${idx + 1}`),
+        subtitle: normalizeValencianPossessives((s && s.subtitle) || ''),
         layout,
         kicker: (s && s.kicker) ? String(s.kicker).trim() : '',
         author: (s && s.author) ? String(s.author).trim() : (prev && prev.author ? prev.author : ''),
@@ -1776,8 +1784,8 @@
         imgFit: (s && s.imgFit === 'contain') ? 'contain' : (prev && prev.imgFit === 'contain' ? 'contain' : 'cover'),
         shapes: Array.isArray(s && s.shapes) ? s.shapes : (prev && Array.isArray(prev.shapes) ? prev.shapes : []),
         palette,
-        canva_text: (s && s.canva_text) || '',
-        speaker_notes: (s && s.speaker_notes) || '',
+        canva_text: normalizeValencianPossessives((s && s.canva_text) || ''),
+        speaker_notes: normalizeValencianPossessives((s && s.speaker_notes) || ''),
         canva_design: (s && s.canva_design) || '',
         _pos: (s && s._pos) || (prev && prev._pos) || { title: { x: 0, y: 0 }, body: { x: 0, y: 0 }, img: { x: 0, y: 0 } },
       };
@@ -1989,27 +1997,27 @@
       }
 
       if (s.layout === 'split-image') {
-        const leftW = Math.round(safeW * 0.56);
-        const imgW = Math.round(safeW * 0.40);
-        const imgH = Math.min(safeH * 0.90, 520);
+        const leftW = Math.round(safeW * 0.54);
+        const imgW = Math.round(safeW * 0.42);
+        const imgH = Math.min(safeH * 0.94, 540);
         const align = scene.align || 'left';
         let solved = null;
-        for (let sc = 1.0; sc >= 0.42; sc -= 0.04) {
+        for (let sc = 1.0; sc >= 0.46; sc -= 0.04) {
           const eff = sc * uScale;
-          const kPx = Math.round(14 * Math.min(1.15, eff));
+          const kPx = Math.round(15 * Math.min(1.15, eff));
           const kH = s.kicker ? kPx + 14 : 0;
-          const tPx = fitTitlePxForCanvas(ctx, s.title, leftW, Math.round(40 * eff), fp.hFace, 18);
+          const tPx = fitTitlePxForCanvas(ctx, s.title, leftW, Math.round(44 * eff), fp.hFace, 20);
           const tLineH = Math.round(tPx * 1.18);
           ctx.font = `700 ${tPx}px "${fp.hFace}", sans-serif`;
           const tLines = wrapCanvasLines(ctx, s.title, leftW);
 
-          const sPx = Math.round(19 * eff);
+          const sPx = Math.round(21 * eff);
           const sLineH = Math.round(sPx * 1.35);
           ctx.font = `500 ${sPx}px "${fp.bFace}", sans-serif`;
           const sLines = s.subtitle ? wrapCanvasLines(ctx, s.subtitle, leftW) : [];
 
-          const bPx = Math.round(20 * eff);
-          const bLineH = Math.round(bPx * 1.48);
+          const bPx = Math.round(25 * eff);
+          const bLineH = Math.round(bPx * 1.46);
           ctx.font = `400 ${bPx}px "${fp.bFace}", sans-serif`;
           const bLines = wrapCanvasLines(ctx, s.canva_text, leftW);
 
@@ -2135,7 +2143,7 @@
         curY += kH + 14;
       }
 
-      const tPx = fitTitlePxForCanvas(ctx, s.title, hdrW, Math.round(38 * uScale), fp.hFace, 20);
+      const tPx = fitTitlePxForCanvas(ctx, s.title, hdrW, Math.round(44 * uScale), fp.hFace, 22);
       const tLineH = Math.round(tPx * 1.18);
       ctx.font = `700 ${tPx}px "${fp.hFace}", sans-serif`;
       const tLines = wrapCanvasLines(ctx, s.title, hdrW);
@@ -2148,7 +2156,7 @@
       curY += tLines.length * tLineH + 10;
 
       if (s.subtitle) {
-        const sPx = Math.round(19 * Math.min(1.2, uScale));
+        const sPx = Math.round(21 * Math.min(1.2, uScale));
         const sLineH = Math.round(sPx * 1.35);
         ctx.font = `500 ${sPx}px "${fp.bFace}", sans-serif`;
         const sLines = wrapCanvasLines(ctx, s.subtitle, hdrW);
@@ -2177,8 +2185,8 @@
       if (s.layout === 'clean-text') {
         const txtW = (imgSrc && s.layout === 'clean-text') ? Math.round(safeW * 0.65) : safeW;
         let solved = null;
-        for (let sc = 1.0; sc >= 0.40; sc -= 0.04) {
-          const bPx = Math.round(23 * sc * uScale);
+        for (let sc = 1.0; sc >= 0.44; sc -= 0.04) {
+          const bPx = Math.round(28 * sc * uScale);
           const bLineH = Math.round(bPx * 1.48);
           ctx.font = `400 ${bPx}px "${fp.bFace}", sans-serif`;
           const bLines = wrapCanvasLines(ctx, s.canva_text, txtW);
@@ -2209,9 +2217,9 @@
 
         const solvedCards = cards.map((txt, i) => {
           let cSolved = null;
-          for (let sc = 1.0; sc >= 0.38; sc -= 0.04) {
-            const cPx = Math.round(21 * sc * uScale);
-            const cLH = Math.round(cPx * 1.42);
+          for (let sc = 1.0; sc >= 0.44; sc -= 0.04) {
+            const cPx = Math.round(26 * sc * uScale);
+            const cLH = Math.round(cPx * 1.40);
             ctx.font = `400 ${cPx}px "${fp.bFace}", sans-serif`;
             const cLines = wrapCanvasLines(ctx, txt, cardW - 48);
             const needH = 56 + cLines.length * cLH + 22;
@@ -2844,6 +2852,7 @@
     }
 
     function renderOralResult(text, afterMetrics = null) {
+      text = normalizeValencianPossessives(text);
       lastOralText = text;
       lastSlides = [];
       setPresView('cards');
@@ -3060,7 +3069,8 @@
     }
 
     async function searchWikimediaImages(query, limit = 6) {
-      const cleanQ = String(query || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).slice(0, 5).join(' ');
+      const stop = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'o', 'en', 'al', 'con', 'por', 'para', 'un', 'una', 'sobre', 'the', 'of', 'and', 'to', 'in', 'a', 'an']);
+      const cleanQ = String(query || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter((w) => w.length > 2 && !stop.has(w.toLowerCase())).slice(0, 4).join(' ');
       if (!cleanQ) return [];
       try {
         const apiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanQ)}&gsrnamespace=6&gsrlimit=${limit}&prop=imageinfo&iiprop=url|mime&iiurlwidth=1200&format=json&origin=*`;
@@ -3217,6 +3227,25 @@
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = origText; }
       }
+    }
+
+    async function autoPopulateSlideImages() {
+      if (!lastSlides || !lastSlides.length) return;
+      const targets = [];
+      lastSlides.forEach((s, idx) => {
+        if (idx === 0) return;
+        if (slideImagesCache[s.page]) return;
+        if (s.layout === 'split-image' || (s.layout === 'two-col' && idx % 2 === 1) || (targets.length < 2 && s.layout !== 'big-stat')) {
+          targets.push(idx);
+        }
+      });
+      if (!targets.length) return;
+      $('globalStatus').textContent = `Creando ${targets.length} imágenes del tema...`;
+      for (const idx of targets.slice(0, 5)) {
+        if (!lastSlides[idx] || slideImagesCache[lastSlides[idx].page]) continue;
+        await generateImageForSlide(idx, null).catch(() => {});
+      }
+      $('globalStatus').textContent = 'Presentación e imágenes listas';
     }
 
     function parsePartialSlides(rawText) {
@@ -3857,7 +3886,7 @@
             const themeHint = baseHasRef
               ? `PRIORIDAD ABSOLUTA: Si hay Canva de ejemplo o archivo para basarse, EXTRAE y USA SU PALETA REAL DE COLORES (${basePalHint || 'fondo, tarjetas, texto y acento reales del archivo'}) en PALETA: y FUENTE:, sin forzar colores por defecto. Además, toma los datos reales de los archivos PARA SACAR INFORMACIÓN.`
               : `Tema visual actual del editor: fondo ${editorTheme.bg}, tarjetas ${editorTheme.surface}, texto ${editorTheme.text}, acento ${editorTheme.accent}, fuente ${editorTheme.font_preset}.`;
-            const sys = `Eres diseñador de presentaciones en Canva. Crea exactamente ${numPages} bloques con etiquetas ===PAGINA X===, TITULO:, SUBTITULO:, LAYOUT_CANVA: (uno de cover|cards|two-col|big-stat|split-image|clean-text), ETIQUETA: (curso/etiqueta breve sin repetir autor), FUENTE: (modern|editorial|bold|minimal), PALETA: {"bg":"#...","surface":"#...","text":"#...","accent":"#..."}, TEXTO_CANVA: (usa puntos separados por salto de línea si usas cards/two-col, o párrafo completo sin frases cortadas si usas clean-text/split-image), ${$('chkPresNotes').checked ? 'GUION:,' : ''} ${$('chkPresDesign').checked ? 'DISENO_CANVA:' : ''}. EN LA PÁGINA 1 (PORTADA): pon SOLO título grande, subtítulo breve opcional y curso en ETIQUETA; PROHIBIDO escribir párrafos en TEXTO_CANVA de la portada (pon solo 1 línea corta de curso). ${wordConstraint} ${themeHint} ${canvaStyleHint ? `IMITA FIELMENTE ESTE CANVA DE EJEMPLO: ${canvaStyleHint}. ` : ''}${toneInstr}`;
+            const sys = `Eres diseñador de presentaciones en Canva. Crea exactamente ${numPages} bloques con etiquetas ===PAGINA X===, TITULO:, SUBTITULO:, LAYOUT_CANVA: (uno de cover|cards|two-col|big-stat|split-image|clean-text), ETIQUETA: (curso/etiqueta breve sin repetir autor), FUENTE: (modern|editorial|bold|minimal), PALETA: {"bg":"#...","surface":"#...","text":"#...","accent":"#..."}, TEXTO_CANVA: (usa puntos separados por salto de línea si usas cards/two-col, o párrafo completo sin frases cortadas si usas clean-text/split-image), ${$('chkPresNotes').checked ? 'GUION:,' : ''} ${$('chkPresDesign').checked ? 'DISENO_CANVA:' : ''}. EN LA PÁGINA 1 (PORTADA): pon SOLO título grande, subtítulo breve opcional y curso en ETIQUETA; PROHIBIDO escribir párrafos en TEXTO_CANVA de la portada (pon solo 1 línea corta de curso). Si escribes en valenciano/catalán, usa SIEMPRE posesivos con "u" (meua, teua, seua, meues, teues, seues) y NUNCA con "v". ${wordConstraint} ${themeHint} ${canvaStyleHint ? `IMITA FIELMENTE ESTE CANVA DE EJEMPLO: ${canvaStyleHint}. ` : ''}${toneInstr}`;
             const usr = `Tema: ${topic}. Curso/Público: ${$('presAudience').value}. Autor: ${authorVal}. Requisitos: ${$('presReq').value}.`;
             for await (const tok of streamDirectGemini(sys, usr, humanizeCopy ? 0.8 : 0.5, extraParts)) {
               rawBuffer += tok;
@@ -3866,6 +3895,7 @@
             }
             const finalSlides = parsePartialSlides(rawBuffer);
             if (finalSlides.length) renderSlides(finalSlides);
+            autoPopulateSlideImages();
           }
           bar.style.width = '100%';
           pctEl.textContent = '100%';
@@ -3957,6 +3987,7 @@
                   renderOralResult(payload.oral_text || rawBuffer, payload.after);
                 } else if (payload.slides && payload.slides.length) {
                   renderSlides(payload.slides, payload.theme || null);
+                  autoPopulateSlideImages();
                 }
                 bar.style.width = '100%';
                 pctEl.textContent = '100%';
