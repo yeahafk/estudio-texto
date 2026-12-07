@@ -920,7 +920,7 @@ class CanvaAnalyzeRequest(BaseModel):
 
 class PresentationRequest(BaseModel):
     topic: str = Field(..., min_length=1)
-    num_pages: int | None = 8
+    num_pages: int | None = None
     standard: str = Field(default="estandar")
     custom_standard: str = Field(default="")
     audience_level: str = Field(default="")
@@ -1621,6 +1621,178 @@ Devuelve ÚNICAMENTE un JSON válido con estas claves exactas:
 
     if url_warning:
         parsed["warning"] = url_warning
+    return parsed
+
+
+# ---------------------------------------------------------------------------
+# Chatbot asistente dentro de Presentaciones (cambiar formato, tono, páginas...)
+# ---------------------------------------------------------------------------
+class PresentationChatRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+    history: list[dict] = Field(default_factory=list)
+    topic: str = Field(default="")
+    num_pages: int | None = None
+    standard: str = Field(default="estandar")
+    audience_level: str = Field(default="")
+    requirements: str = Field(default="")
+    canva_example_analysis: str = Field(default="")
+    slides: list[dict] = Field(default_factory=list)
+    oral_text: str = Field(default="")
+    include_notes: bool = Field(default=False)
+    include_canva_tips: bool = Field(default=True)
+    humanize_copy: bool = Field(default=True)
+
+
+@app.post("/api/presentation/chat")
+async def presentation_chat_endpoint(req: PresentationChatRequest) -> dict:
+    api_key = _get_api_key()
+    model = _resolve_model(None)
+
+    current_slides_txt = ""
+    if req.slides:
+        parts_s = []
+        for s in req.slides:
+            parts_s.append(
+                f"Página {s.get('page')}: {s.get('title', '')}\n"
+                f"Subtítulo: {s.get('subtitle', '')}\n"
+                f"Texto Canva: {s.get('canva_text', '')}\n"
+                f"Guion: {s.get('speaker_notes', '')}\n"
+                f"Diseño Canva: {s.get('canva_design', '')}"
+            )
+        current_slides_txt = "\n\n---\n\n".join(parts_s)
+    elif req.oral_text.strip():
+        current_slides_txt = f"[MODO TEXTO ORAL ACTUAL]\n{req.oral_text.strip()}"
+    else:
+        current_slides_txt = "(Aún no hay diapositivas generadas; puedes crearlas si el usuario lo pide o sugerir ideas.)"
+
+    hist_lines: list[str] = []
+    for h in req.history[-10:]:
+        role_label = "Usuario" if h.get("role") == "user" else "Asistente"
+        txt = str(h.get("content", "")).strip()
+        if txt:
+            hist_lines.append(f"{role_label}: {txt[:800]}")
+    hist_block = "\n".join(hist_lines)
+
+    sys_prompt = """Eres un asistente experto en presentaciones de Canva integrado justo al lado del editor del usuario.
+Puedes hablar con el usuario, aconsejarle y, sobre todo, MODIFICAR o REESCRIBIR su presentación entera (cambiar formato, estilo, número de páginas, idioma, tono, estructura de Canva, convertirlo a preguntas/respuestas, pitch, exposición oral en párrafos, editar una diapositiva concreta, etc.).
+
+REGLAS IMPORTANTES:
+1. Si el usuario pide cambiar el formato, modificar páginas, añadir/quitar diapositivas, reescribir textos, traducir, crear la presentación desde cero o pasarla a texto oral, pon "action": "update_slides" (o "update_oral" si pide párrafos orales sin diapositivas) y devuelve TODOS los bloques actualizados completos.
+2. Si el usuario solo hace una pregunta general o pide consejo sin pedir cambios en las diapositivas, pon "action": "reply_only".
+3. Mantén tono humano sin clichés de IA ("cabe destacar", "en conclusión", "fundamental", "crucial", "panorama", "entramado", "potenciar", "en el vertiginoso mundo actual", "guiones largos —").
+4. Respeta si include_notes es true/false (a menos que el usuario te pida explícitamente añadir o quitar el guion de lo que decir).
+
+Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
+{
+  "reply": "Mensaje corto, cercano y claro para el usuario explicando qué has cambiado o respondiendo su duda.",
+  "action": "update_slides | update_oral | reply_only",
+  "slides": [
+    {
+      "page": 1,
+      "title": "Título corto",
+      "subtitle": "Subtítulo breve o cadena vacía",
+      "canva_text": "Texto listo para copiar en Canva",
+      "speaker_notes": "Guion hablado si corresponde o cadena vacía",
+      "canva_design": "Sugerencia de plantilla Canva y búsqueda si corresponde o cadena vacía"
+    }
+  ],
+  "oral_text": "Cadena vacía salvo si action es update_oral",
+  "updated_num_pages": entero o null
+}"""
+
+    ctx_prompt = (
+        f"CONTEXTO DE LA PRESENTACIÓN:\n"
+        f"- Tema: {req.topic or '(no especificado)'}\n"
+        f"- Tipo elegido: {req.standard}\n"
+        f"- Páginas configuradas: {req.num_pages or 'libre'}\n"
+        f"- Público/curso: {req.audience_level or '(general)'}\n"
+        f"- Requisitos del usuario: {req.requirements or '(ninguno)'}\n"
+        f"- Guía de Canva ejemplo: {req.canva_example_analysis or '(ninguna)'}\n"
+        f"- Guion por diapositiva (include_notes): {req.include_notes}\n"
+        f"- Sugerir diseño Canva (include_canva_tips): {req.include_canva_tips}\n\n"
+        f"ESTADO ACTUAL DE LA PRESENTACIÓN:\n{current_slides_txt[:22000]}\n\n"
+        + (f"HISTORIAL RECIENTE DEL CHAT:\n{hist_block}\n\n" if hist_block else "")
+        + f"MENSAJE ACTUAL DEL USUARIO:\n{req.message.strip()}"
+    )
+
+    timeout = httpx.Timeout(connect=10.0, read=90.0, write=30.0, pool=10.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        resp = await client.post(
+            f"{GEMINI_API_BASE}/models/{model}:generateContent",
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            json={
+                "systemInstruction": {"parts": [{"text": sys_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": ctx_prompt}]}],
+                "generationConfig": {
+                    "temperature": 0.72,
+                    "responseMimeType": "application/json",
+                },
+            },
+        )
+        if resp.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"Error en el chatbot ({resp.status_code}): {resp.text[:250]}")
+
+    raw_json = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "{}")
+    try:
+        parsed = json.loads(raw_json)
+    except Exception:
+        m = re.search(r"\{.*\}", raw_json, re.DOTALL)
+        parsed = json.loads(m.group(0)) if m else {"reply": raw_json, "action": "reply_only", "slides": [], "oral_text": ""}
+
+    action = parsed.get("action") or "reply_only"
+    rng = random.Random(101)
+    protected_terms = set(re.findall(r"[a-záéíóúñü]+", f"{req.topic} {req.requirements}".lower()))
+
+    if action == "update_slides" and isinstance(parsed.get("slides"), list):
+        clean_slides: list[dict] = []
+        for idx, s in enumerate(parsed["slides"], start=1):
+            if not isinstance(s, dict):
+                continue
+            title = str(s.get("title") or f"Página {idx}").strip()
+            subtitle = str(s.get("subtitle") or "").strip()
+            canva_text = str(s.get("canva_text") or "").strip()
+            speaker_notes = str(s.get("speaker_notes") or "").strip()
+            canva_design = str(s.get("canva_design") or "").strip()
+            if req.humanize_copy:
+                title = _strip_robotic_words(title, rng, protected_terms)
+                if subtitle:
+                    subtitle = _strip_robotic_words(subtitle, rng, protected_terms)
+                if canva_text:
+                    canva_text = _strip_robotic_words(canva_text, rng, protected_terms)
+                if speaker_notes:
+                    speaker_notes = postprocess_text(
+                        speaker_notes,
+                        imperfection_level=1,
+                        break_symmetry=True,
+                        remove_robotic_words=True,
+                        target_ai_pct=10,
+                        seed=idx + 31,
+                    )
+            clean_slides.append({
+                "page": int(s.get("page") or idx),
+                "title": title,
+                "subtitle": subtitle,
+                "canva_text": canva_text,
+                "speaker_notes": speaker_notes,
+                "canva_design": canva_design,
+            })
+        parsed["slides"] = clean_slides
+        parsed["updated_num_pages"] = len(clean_slides)
+    elif action == "update_oral" and parsed.get("oral_text"):
+        oral = str(parsed["oral_text"]).strip()
+        if req.humanize_copy:
+            oral = postprocess_text(
+                oral,
+                imperfection_level=1,
+                break_symmetry=True,
+                remove_robotic_words=True,
+                professor_requirements=f"{req.topic} {req.requirements}",
+                target_ai_pct=10,
+                seed=random.randint(1, 999999),
+            )
+        parsed["oral_text"] = oral
+        parsed["after"] = analyze_ai_signals(oral)
+
     return parsed
 
 

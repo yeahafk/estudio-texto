@@ -62,7 +62,7 @@
     </div>
   </div>
 
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
 
     <!-- Navegación principal minimalista -->
     <nav class="flex items-center justify-between gap-4 flex-wrap">
@@ -360,9 +360,11 @@
     </div>
 
     <!-- =================================================================== -->
-    <!-- PESTAÑA 2: PRESENTACIONES PARA CANVA (BARRA COMPLETA)               -->
+    <!-- PESTAÑA 2: PRESENTACIONES PARA CANVA (CON CHATBOT AL LADO)          -->
     <!-- =================================================================== -->
-    <div id="tab-slides" class="hidden space-y-5">
+    <div id="tab-slides" class="hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div class="lg:col-span-8 space-y-5">
 
       <section class="bg-white rounded-2xl border border-zinc-200/80 shadow-xs p-5 sm:p-6 space-y-5">
 
@@ -492,22 +494,15 @@
 
           <div id="presPagesWrap" class="lg:col-span-3 space-y-1.5">
             <label for="presPages" class="block text-xs font-medium text-zinc-700">Número de páginas</label>
-            <div class="flex items-center gap-2">
-              <input
-                id="presPages"
-                type="number"
-                min="1"
-                max="50"
-                value="8"
-                class="w-18 bg-zinc-50/80 border border-zinc-200 rounded-xl px-3 py-2 text-sm font-semibold tabular-nums text-zinc-900 focus:bg-white focus:outline-none focus:border-zinc-500"
-              />
-              <div class="flex gap-1 flex-1">
-                <button type="button" data-pages="5" class="page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">5</button>
-                <button type="button" data-pages="8" class="page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-900 text-white transition">8</button>
-                <button type="button" data-pages="10" class="page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">10</button>
-                <button type="button" data-pages="12" class="page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">12</button>
-              </div>
-            </div>
+            <input
+              id="presPages"
+              type="number"
+              min="1"
+              max="50"
+              value=""
+              placeholder="Ej: 7"
+              class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold tabular-nums text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500 transition"
+            />
           </div>
 
           <div class="lg:col-span-4 space-y-1.5">
@@ -599,10 +594,44 @@
       <!-- Tarjetas de páginas para Canva: UNA SOLA BARRA ANCHA POR PÁGINA -->
       <div id="slidesContainer" class="space-y-4">
         <div class="bg-white rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-400">
-          Escribe el tema, elige el número de páginas y pulsa "Crear texto para Canva" para obtener cada diapositiva en formato completo de arriba abajo.
+          Escribe el tema, pon cuántas páginas quieres y pulsa "Crear texto para Canva" para obtener cada diapositiva en formato completo de arriba abajo.
         </div>
       </div>
 
+        </div>
+
+        <!-- CHATBOT ASISTENTE DE PRESENTACIÓN AL LADO -->
+        <aside id="presChatPanel" class="lg:col-span-4 lg:sticky lg:top-6 bg-white rounded-2xl border border-zinc-200/80 shadow-xs flex flex-col overflow-hidden">
+          <div class="px-4 py-3.5 border-b border-zinc-100 flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-zinc-900">Chatbot de presentación</h3>
+              <p class="text-[11px] text-zinc-500">Pídele cambiar el formato, tono, páginas o diseño.</p>
+            </div>
+            <button id="btnClearPresChat" type="button" class="text-xs font-medium text-zinc-400 hover:text-zinc-700 transition">Limpiar</button>
+          </div>
+
+          <div id="presChatMessages" class="p-4 space-y-3 h-[420px] lg:h-[520px] overflow-y-auto bg-zinc-50/40 text-sm">
+            <div class="bg-white border border-zinc-200/80 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs text-zinc-700 leading-relaxed shadow-2xs">
+              Dime qué quieres ajustar de tu presentación: cambiar el formato, hacerlo más corto o visual, añadir páginas, cambiar una diapositiva concreta o pasarlo a texto oral.
+            </div>
+          </div>
+
+          <div class="px-3.5 pt-2.5 pb-1 border-t border-zinc-100 flex flex-wrap gap-1.5 bg-white">
+            <button type="button" data-chat-prompt="Cambia el formato para que sea mucho más visual y corto por diapositiva" class="pres-chat-chip text-[11px] font-medium px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">Más corto y visual</button>
+            <button type="button" data-chat-prompt="Cambia todas las diapositivas a formato preguntas y respuestas claras" class="pres-chat-chip text-[11px] font-medium px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">Preguntas y respuestas</button>
+            <button type="button" data-chat-prompt="Añade 1 página nueva con un ejemplo práctico" class="pres-chat-chip text-[11px] font-medium px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">+1 página práctica</button>
+            <button type="button" data-chat-prompt="Pasa toda esta presentación a texto oral continuo en párrafos" class="pres-chat-chip text-[11px] font-medium px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">Pasar a texto oral</button>
+          </div>
+
+          <div class="p-3.5 bg-white flex items-end gap-2">
+            <textarea id="presChatInput" rows="2" placeholder="Ej: Cambia el formato a pitch de 3 puntos por página..."
+              class="flex-1 bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs leading-relaxed text-zinc-900 placeholder-zinc-400 resize-none focus:bg-white focus:outline-none focus:border-zinc-500 transition"></textarea>
+            <button id="btnSendPresChat" type="button" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-zinc-950 hover:bg-zinc-800 disabled:opacity-50 text-white shadow-xs transition">
+              Enviar
+            </button>
+          </div>
+        </aside>
+      </div>
     </div>
 
   </div>
@@ -1249,21 +1278,6 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
       }
     }
 
-    function syncPageChips(val) {
-      const n = Math.max(1, Math.min(50, parseInt(val || '8', 10)));
-      $('presPages').value = n;
-      document.querySelectorAll('.page-chip').forEach((c) => {
-        const active = parseInt(c.dataset.pages, 10) === n;
-        c.className = active
-          ? 'page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-900 text-white transition'
-          : 'page-chip flex-1 py-2 rounded-lg text-xs font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition';
-      });
-    }
-    $('presPages').addEventListener('input', (e) => syncPageChips(e.target.value));
-    document.querySelectorAll('.page-chip').forEach((chip) => {
-      chip.addEventListener('click', () => syncPageChips(chip.dataset.pages));
-    });
-
     function renderSlides(slides) {
       const container = $('slidesContainer');
       if (!slides || !slides.length) return;
@@ -1493,11 +1507,16 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
         return;
       }
 
+      const rawPages = parseInt($('presPages').value.trim(), 10);
+      if (selectedStandard !== 'oral' && (!Number.isFinite(rawPages) || rawPages < 1)) {
+        $('presPages').focus();
+        showToast('Escribe cuántas páginas quieres en tu presentación');
+        return;
+      }
+      const numPages = selectedStandard === 'oral' ? 1 : Math.min(50, rawPages);
+
       if (presAbort) presAbort.abort();
       presAbort = new AbortController();
-
-      const rawPages = parseInt($('presPages').value || '8', 10);
-      const numPages = Number.isFinite(rawPages) && rawPages >= 1 ? Math.min(50, rawPages) : 8;
       const minW = parseOptionalInt('presMinWords');
       const maxW = parseOptionalInt('presMaxWords');
 
@@ -1662,7 +1681,7 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
 
     $('btnPresSample').addEventListener('click', () => {
       $('presTopic').value = 'La Revolución Industrial';
-      syncPageChips(6);
+      $('presPages').value = '6';
       $('presMinWords').value = 18;
       $('presMaxWords').value = 35;
       $('presAudience').value = '4º ESO - Historia';
@@ -1813,7 +1832,7 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
       });
 
       const badges = [];
-      if (data.detected_pages) badges.push(`${data.detected_pages} páginas detectadas`);
+      if (data.detected_pages) badges.push(`${data.detected_pages} páginas en el ejemplo`);
       if (data.suggested_min_words || data.suggested_max_words) {
         badges.push(`${data.suggested_min_words || '?'}–${data.suggested_max_words || '?'} palabras/pág`);
       }
@@ -1838,9 +1857,6 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
       ].filter(Boolean).join('\n');
       $('canvaStyleSummary').value = blueprint;
 
-      if (data.detected_pages && data.detected_pages >= 1 && data.detected_pages <= 50) {
-        syncPageChips(data.detected_pages);
-      }
       if (data.suggested_min_words && !$('presMinWords').value) {
         $('presMinWords').value = data.suggested_min_words;
       }
@@ -1935,6 +1951,139 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
     }
 
     $('btnAnalyzeCanva').addEventListener('click', analyzeCanvaExample);
+
+    // -----------------------------------------------------------------------
+    // CHATBOT LATERAL EN PRESENTACIONES (CAMBIAR FORMATO, TONO, PÁGINAS...)
+    // -----------------------------------------------------------------------
+    let presChatHistory = [];
+
+    function appendPresChatBubble(role, text, badgeNote = '') {
+      const wrap = $('presChatMessages');
+      const item = document.createElement('div');
+      if (role === 'user') {
+        item.className = 'flex justify-end';
+        item.innerHTML = `<div class="max-w-[88%] bg-zinc-950 text-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line">${escapeHtml(text)}</div>`;
+      } else {
+        item.className = 'flex flex-col items-start gap-1';
+        item.innerHTML = `
+          <div class="max-w-[92%] bg-white border border-zinc-200/80 text-zinc-700 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line shadow-2xs">${escapeHtml(text)}</div>
+          ${badgeNote ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHtml(badgeNote)}</span>` : ''}
+        `;
+      }
+      wrap.appendChild(item);
+      wrap.scrollTop = wrap.scrollHeight;
+    }
+
+    async function callPresChatDirectGemini(payload) {
+      const currentTxt = payload.slides.length
+        ? payload.slides.map((s) => `Página ${s.page}: ${s.title}\nSubtítulo: ${s.subtitle || ''}\nTexto: ${s.canva_text}\nGuion: ${s.speaker_notes || ''}\nDiseño: ${s.canva_design || ''}`).join('\n---\n')
+        : (payload.oral_text || '(Sin diapositivas aún)');
+      const prompt = `Eres un asistente de presentaciones Canva.\nTema: ${payload.topic || 'general'}\nPáginas: ${payload.num_pages || 'libre'}\nPresentación actual:\n${currentTxt}\n\nPetición del usuario: ${payload.message}\n\nDevuelve ÚNICAMENTE un JSON válido: {"reply":"...","action":"update_slides|update_oral|reply_only","slides":[{"page":1,"title":"...","subtitle":"...","canva_text":"...","speaker_notes":"","canva_design":"..."}],"oral_text":"","updated_num_pages":null}`;
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(directApiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.7, responseMimeType: 'application/json' },
+        }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) throw new Error(json?.error?.message || `Error Gemini (${resp.status})`);
+      return JSON.parse(json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+    }
+
+    async function runPresentationChat(customPrompt = null) {
+      const msg = (customPrompt !== null ? customPrompt : $('presChatInput').value).trim();
+      if (!msg) return;
+      if (staticMode && !directApiKey && !remoteUrl) {
+        $('staticSetupBox').classList.remove('hidden');
+        showToast('Configura tu API key de Gemini arriba para usar el chatbot en modo estático');
+        return;
+      }
+
+      if (customPrompt === null) $('presChatInput').value = '';
+      appendPresChatBubble('user', msg);
+      presChatHistory.push({ role: 'user', content: msg });
+
+      const btn = $('btnSendPresChat');
+      btn.disabled = true;
+      btn.textContent = '...';
+      $('globalStatus').textContent = 'Aplicando cambios del chatbot...';
+
+      const parsedPages = parseInt($('presPages').value.trim(), 10);
+      const payload = {
+        message: msg,
+        history: presChatHistory.slice(-10),
+        topic: $('presTopic').value.trim(),
+        num_pages: Number.isFinite(parsedPages) && parsedPages >= 1 ? parsedPages : null,
+        standard: selectedStandard,
+        audience_level: $('presAudience').value,
+        requirements: $('presReq').value,
+        canva_example_analysis: $('canvaStyleSummary').value.trim(),
+        slides: lastSlides,
+        oral_text: lastOralText,
+        include_notes: $('chkPresNotes').checked,
+        include_canva_tips: $('chkPresDesign').checked,
+        humanize_copy: $('chkPresHuman').checked,
+      };
+
+      try {
+        let data;
+        if (staticMode && !remoteUrl) {
+          data = await callPresChatDirectGemini(payload);
+        } else {
+          const resp = await fetch(`${backendBase}/api/presentation/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          data = await resp.json();
+          if (!resp.ok) throw new Error(data.detail || `Error ${resp.status}`);
+        }
+
+        let badgeNote = '';
+        if (data.action === 'update_slides' && Array.isArray(data.slides) && data.slides.length) {
+          lastOralText = '';
+          slideImagesCache = {};
+          renderSlides(data.slides);
+          $('presPages').value = String(data.slides.length);
+          badgeNote = `Presentación actualizada (${data.slides.length} páginas)`;
+        } else if (data.action === 'update_oral' && data.oral_text) {
+          renderOralResult(data.oral_text, data.after || clientAnalyzeAI(data.oral_text));
+          badgeNote = 'Actualizado a texto oral en párrafos';
+        }
+
+        const replyText = data.reply || 'Listo, he actualizado la presentación.';
+        appendPresChatBubble('assistant', replyText, badgeNote);
+        presChatHistory.push({ role: 'assistant', content: replyText });
+        $('globalStatus').textContent = 'Listo';
+      } catch (err) {
+        appendPresChatBubble('assistant', `Error: ${err.message}`);
+        $('globalStatus').textContent = 'Error';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Enviar';
+      }
+    }
+
+    $('btnSendPresChat').addEventListener('click', () => runPresentationChat());
+    $('presChatInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        runPresentationChat();
+      }
+    });
+    document.querySelectorAll('.pres-chat-chip').forEach((chip) => {
+      chip.addEventListener('click', () => runPresentationChat(chip.dataset.chatPrompt || chip.textContent));
+    });
+    $('btnClearPresChat').addEventListener('click', () => {
+      presChatHistory = [];
+      $('presChatMessages').innerHTML = `
+        <div class="bg-white border border-zinc-200/80 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs text-zinc-700 leading-relaxed shadow-2xs">
+          Dime qué quieres ajustar de tu presentación: cambiar el formato, hacerlo más corto o visual, añadir páginas, cambiar una diapositiva concreta o pasarlo a texto oral.
+        </div>
+      `;
+    });
   </script>
 </body>
 </html>

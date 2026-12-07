@@ -120,6 +120,9 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertIn('id="slidesContainer" class="space-y-4"', r_idx.text)
                 self.assertIn("Seguir ejemplo de Canva", r_idx.text)
                 self.assertIn("Analizar mi Canva", r_idx.text)
+                self.assertIn("Chatbot de presentación", r_idx.text)
+                self.assertIn("presChatInput", r_idx.text)
+                self.assertNotIn("data-pages=\"8\"", r_idx.text)
                 self.assertNotIn("Analizar lo que hay que hacer", r_idx.text)
                 self.assertNotIn("<header", r_idx.text)
                 self.assertLess(r_idx.text.index("</main>"), r_idx.text.index("arcBefore"))
@@ -341,6 +344,26 @@ class TestHumanizadorPro(unittest.TestCase):
             for s in ex_slides:
                 print(f"  - Pág {s['page']}: {s['title']} | Diseño: {s['canva_design']}")
             self.assertGreaterEqual(len(ex_slides), 3)
+
+            # Probar chatbot lateral de presentaciones (/api/presentation/chat)
+            with httpx.Client(timeout=120.0) as client:
+                r_chat = client.post(
+                    "http://127.0.0.1:8009/api/presentation/chat",
+                    json={
+                        "message": "Cambia el formato de las diapositivas a preguntas y respuestas cortas",
+                        "topic": "Las energías renovables en España",
+                        "num_pages": len(ex_slides),
+                        "slides": ex_slides,
+                        "include_notes": False,
+                        "include_canva_tips": True,
+                        "humanize_copy": True,
+                    },
+                )
+                self.assertEqual(r_chat.status_code, 200)
+                chat_data = r_chat.json()
+                print("\n[Live Presentation Chat]:", chat_data.get("reply"), "| action:", chat_data.get("action"))
+                self.assertEqual(chat_data.get("action"), "update_slides")
+                self.assertGreaterEqual(len(chat_data.get("slides", [])), 3)
         finally:
             server.should_exit = True
             t.join(timeout=5)
