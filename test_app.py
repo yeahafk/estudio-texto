@@ -11,7 +11,14 @@ import unittest
 import httpx
 import uvicorn
 
-from main import analyze_ai_signals, app, postprocess_text
+from main import (
+    _cap_words,
+    _word_count,
+    analyze_ai_signals,
+    app,
+    parse_presentation_slides,
+    postprocess_text,
+)
 
 
 class TestHumanizadorPro(unittest.TestCase):
@@ -70,6 +77,23 @@ class TestHumanizadorPro(unittest.TestCase):
         p_mid = analyze_ai_signals(postprocess_text(uniform_text, target_ai_pct=45, seed=7))
         self.assertLess(p_low["ai_probability"], p_mid["ai_probability"])
 
+        # Límite de 250 palabras por diapositiva y humanize_copy=False sin humanizar
+        long_slide = " ".join(["palabra"] * 270)
+        capped = _cap_words(long_slide, 250)
+        self.assertLessEqual(_word_count(capped), 250)
+
+        raw_slide = (
+            "===PAGINA 1===\n"
+            "TITULO: Prueba directa\n"
+            "SUBTITULO: Sin retoque\n"
+            "TEXTO_CANVA:\n"
+            "Cabe destacar que este texto — no debe humanizarse automáticamente.\n"
+        )
+        parsed_no_hum = parse_presentation_slides(raw_slide, humanize_copy=False)
+        self.assertEqual(len(parsed_no_hum), 1)
+        self.assertIn("Cabe destacar", parsed_no_hum[0]["canva_text"])
+        self.assertIn("—", parsed_no_hum[0]["canva_text"])
+
     def test_live_two_pass_sse_under_15_and_cv_over_065(self) -> None:
         config = uvicorn.Config(app, host="127.0.0.1", port=8009, log_level="warning")
         server = uvicorn.Server(config)
@@ -122,6 +146,11 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertIn("Analizar mi Canva", r_idx.text)
                 self.assertIn("Chatbot de presentación", r_idx.text)
                 self.assertIn("presChatInput", r_idx.text)
+                self.assertIn("Cargar archivo para sacar información", r_idx.text)
+                self.assertIn("Cargar archivo para basarse", r_idx.text)
+                self.assertIn("presHumanState", r_idx.text)
+                self.assertNotIn("Cargar ejemplo", r_idx.text)
+                self.assertNotIn('id="btnSample"', r_idx.text)
                 self.assertNotIn("data-pages=\"8\"", r_idx.text)
                 self.assertNotIn("Analizar lo que hay que hacer", r_idx.text)
                 self.assertNotIn("<header", r_idx.text)
@@ -364,6 +393,51 @@ class TestHumanizadorPro(unittest.TestCase):
                 print("\n[Live Presentation Chat]:", chat_data.get("reply"), "| action:", chat_data.get("action"))
                 self.assertEqual(chat_data.get("action"), "update_slides")
                 self.assertGreaterEqual(len(chat_data.get("slides", [])), 3)
+
+            # Verificar límites (2000 humanizer, 3000 detector) y archivos info/base + humanize_copy=False
+            with httpx.Client(timeout=60.0) as client:
+                too_long_hum = " ".join(["texto"] * 2005)
+                r_hum_lim = client.post("http://127.0.0.1:8009/api/humanize", json={"text": too_long_hum})
+                self.assertEqual(r_hum_lim.status_code, 400)
+
+                ok_det = " ".join(["palabra"] * 2500)
+                r_det_ok = client.post("http://127.0.0.1:8009/api/detect", json={"text": ok_det})
+                self.assertEqual(r_det_ok.status_code, 200)
+
+                too_long_det = " ".join(["palabra"] * 3005)
+                r_det_lim = client.post("http://127.0.0.1:8009/api/detect", json={"text": too_long_det})
+                self.assertEqual(r_det_lim.status_code, 400)
+
+                info_b64 = base64.b64encode("Dato clave: El hidrógeno verde crece un 35% en España.".encode("utf-8")).decode("ascii")
+                base_b64 = base64.b64encode("Base de formato: Título de 3 palabras y 2 viñetas directas.".encode("utf-8")).decode("ascii")
+                nohum_done = None
+                nohum_ev = ""
+                with client.stream(
+                    "POST",
+                    "http://127.0.0.1:8009/api/presentation",
+                    json={
+                        "topic": "Hidrógeno verde",
+                        "num_pages": 2,
+                        "standard": "estandar",
+                        "info_files": [{"name": "datos.txt", "mime": "text/plain", "data_b64": info_b64}],
+                        "base_files": [{"name": "base.txt", "mime": "text/plain", "data_b64": base_b64}],
+                        "include_notes": False,
+                        "include_canva_tips": True,
+                        "humanize_copy": False,
+                    },
+                ) as nh_resp:
+                    self.assertEqual(nh_resp.status_code, 200)
+                    for line in nh_resp.iter_lines():
+                        if line.startswith("event:"):
+                            nohum_ev = line.split(":", 1)[1].strip()
+                        elif line.startswith("data:"):
+                            nhdata = json.loads(line.split(":", 1)[1].strip())
+                            if nohum_ev == "done":
+                                nohum_done = nhdata
+                self.assertIsNotNone(nohum_done)
+                self.assertGreaterEqual(len(nohum_done["slides"]), 2)
+                for s in nohum_done["slides"]:
+                    self.assertLessEqual(_word_count(s["canva_text"]), 250)
         finally:
             server.should_exit = True
             t.join(timeout=5)

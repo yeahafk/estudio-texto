@@ -225,8 +225,38 @@ Devuelve ÚNICAMENTE el texto reescrito, sin saludos, sin comillas externas y si
 
 
 # ---------------------------------------------------------------------------
-# Modelos de petición
+# Modelos de petición y límites
 # ---------------------------------------------------------------------------
+HUMANIZER_MAX_WORDS = 2000
+DETECTOR_MAX_WORDS = 3000
+MAX_SLIDES = 50
+MAX_SLIDE_WORDS = 250
+
+
+def _cap_words(text: str, max_words: int = MAX_SLIDE_WORDS) -> str:
+    """Recorta limpiamente un texto si supera max_words manteniendo líneas/palabras enteras."""
+    words = re.findall(r"\S+", text)
+    if len(words) <= max_words:
+        return text.strip()
+    parts: list[str] = []
+    count = 0
+    for line in text.splitlines():
+        line_words = re.findall(r"\S+", line)
+        if not line_words:
+            if parts:
+                parts.append("")
+            continue
+        if count + len(line_words) <= max_words:
+            parts.append(line)
+            count += len(line_words)
+        else:
+            rem = max_words - count
+            if rem > 0:
+                parts.append(" ".join(line_words[:rem]))
+            break
+    return "\n".join(parts).strip()
+
+
 class HumanizeRequest(BaseModel):
     text: str = Field(..., min_length=1)
     tone: str = Field(default="casual")
@@ -746,6 +776,30 @@ def _sse(event: str, payload: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+async def _post_gemini_json(
+    client: httpx.AsyncClient,
+    model: str,
+    api_key: str,
+    payload: dict,
+    pace_seconds: float = 0.7,
+) -> httpx.Response:
+    """Llama a generateContent con pausa previa y reintentos automáticos ante HTTP 429/503."""
+    import asyncio
+
+    url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+    if pace_seconds > 0:
+        await asyncio.sleep(pace_seconds)
+    for attempt in range(3):
+        resp = await client.post(url, headers=headers, json=payload)
+        if resp.status_code not in (429, 503) or attempt == 2:
+            return resp
+        retry_after = resp.headers.get("Retry-After", "").strip()
+        wait_s = float(retry_after) if retry_after.isdigit() else 2.5 * (attempt + 1)
+        await asyncio.sleep(min(wait_s, 10.0))
+    return resp
+
+
 async def _iter_gemini_tokens(
     client: httpx.AsyncClient,
     api_key: str,
@@ -755,8 +809,11 @@ async def _iter_gemini_tokens(
     temperature: float = 0.9,
     top_p: float = 0.95,
     extra_parts: list[dict] | None = None,
+    pace_seconds: float = 0.75,
 ) -> AsyncIterator[str]:
-    """Stream text chunks from Gemini REST SSE endpoint."""
+    """Stream text chunks from Gemini REST SSE endpoint with rate-limit pacing & 429 retry."""
+    import asyncio
+
     url = f"{GEMINI_API_BASE}/models/{model}:streamGenerateContent?alt=sse"
     parts: list[dict] = list(extra_parts) if extra_parts else []
     parts.append({"text": user_prompt})
@@ -773,29 +830,40 @@ async def _iter_gemini_tokens(
         "x-goog-api-key": api_key,
     }
 
-    async with client.stream("POST", url, json=payload, headers=headers) as resp:
-        if resp.status_code != 200:
-            body = await resp.aread()
-            raise RuntimeError(f"Error Gemini ({resp.status_code}): {body.decode('utf-8', 'replace')}")
+    if pace_seconds > 0:
+        await asyncio.sleep(pace_seconds)
 
-        async for raw_line in resp.aiter_lines():
-            line = raw_line.strip()
-            if not line or not line.startswith("data:"):
+    for attempt in range(3):
+        async with client.stream("POST", url, json=payload, headers=headers) as resp:
+            if resp.status_code in (429, 503) and attempt < 2:
+                await resp.aread()
+                retry_after = resp.headers.get("Retry-After", "").strip()
+                wait_s = float(retry_after) if retry_after.isdigit() else 2.8 * (attempt + 1)
+                await asyncio.sleep(min(wait_s, 12.0))
                 continue
-            data_str = line[5:].strip()
-            if not data_str or data_str == "[DONE]":
-                continue
-            try:
-                chunk = json.loads(data_str)
-            except json.JSONDecodeError:
-                continue
+            if resp.status_code != 200:
+                body = await resp.aread()
+                raise RuntimeError(f"Error Gemini ({resp.status_code}): {body.decode('utf-8', 'replace')}")
 
-            for cand in chunk.get("candidates", []):
-                parts = cand.get("content", {}).get("parts", [])
-                for part in parts:
-                    txt = part.get("text", "")
-                    if txt:
-                        yield txt
+            async for raw_line in resp.aiter_lines():
+                line = raw_line.strip()
+                if not line or not line.startswith("data:"):
+                    continue
+                data_str = line[5:].strip()
+                if not data_str or data_str == "[DONE]":
+                    continue
+                try:
+                    chunk = json.loads(data_str)
+                except json.JSONDecodeError:
+                    continue
+
+                for cand in chunk.get("candidates", []):
+                    cparts = cand.get("content", {}).get("parts", [])
+                    for part in cparts:
+                        txt = part.get("text", "")
+                        if txt:
+                            yield txt
+            return
 
 
 async def stream_two_pass_humanization(req: HumanizeRequest) -> AsyncIterator[str]:
@@ -839,6 +907,8 @@ async def stream_two_pass_humanization(req: HumanizeRequest) -> AsyncIterator[st
     async with httpx.AsyncClient(timeout=timeout) as client:
         for idx, chunk in enumerate(chunks, start=1):
             if idx > 1:
+                import asyncio
+                await asyncio.sleep(1.8)
                 yield _sse("token", {"token": "\n\n"})
                 raw_parts.append("\n\n")
 
@@ -927,6 +997,8 @@ class PresentationRequest(BaseModel):
     requirements: str = Field(default="")
     canva_example_analysis: str = Field(default="")
     canva_example_files: list[UploadedFilePayload] = Field(default_factory=list)
+    info_files: list[UploadedFilePayload] = Field(default_factory=list)
+    base_files: list[UploadedFilePayload] = Field(default_factory=list)
     min_words_per_slide: int | None = None
     max_words_per_slide: int | None = None
     include_notes: bool = Field(default=True)
@@ -952,7 +1024,8 @@ def build_oral_system_prompt(req: PresentationRequest) -> str:
     else:
         word_rule = "\nEXTENSIÓN: Escribe entre 3 y 5 párrafos bien desarrollados (alrededor de 250 a 450 palabras)."
 
-    return f"""Eres un estudiante o ponente humano preparando una exposición oral para contarla de forma natural en voz alta.{audience_line}{req_block}{word_rule}
+    if req.humanize_copy:
+        return f"""Eres un estudiante o ponente humano preparando una exposición oral para contarla de forma natural en voz alta.{audience_line}{req_block}{word_rule}
 
 REGLAS ESTRICTAS PARA TEXTO ORAL HUMANIZADO:
 1. FORMATO EN PÁRRAFOS: Escribe ÚNICAMENTE en párrafos continuos y bien hilados. Prohibido usar diapositivas, títulos con asteriscos, viñetas, listas ni guiones largos (—).
@@ -961,6 +1034,14 @@ REGLAS ESTRICTAS PARA TEXTO ORAL HUMANIZADO:
 4. PROHIBIDO USAR CLICHÉS DE IA: Nada de "en el vertiginoso mundo actual", "cabe destacar", "es fundamental", "en conclusión", "en última instancia", "por otro lado", "asimismo", "no obstante", "crucial", "panorama", "entramado", "potenciar", "fascinante", "impacto".
 
 Devuelve ÚNICAMENTE el texto oral en párrafos, listo para leer o memorizar."""
+
+    return f"""Prepara una exposición oral clara y bien redactada en párrafos continuos para exponer delante de un público.{audience_line}{req_block}{word_rule}
+
+REGLAS DE FORMATO:
+1. FORMATO EN PÁRRAFOS: Escribe en párrafos continuos (sin diapositivas, sin viñetas ni listas).
+2. REDACCIÓN DIRECTA: Usa un tono expositivo estándar y claro, sin forzar muletillas coloquiales ni aplicar modificaciones anti-detección.
+
+Devuelve ÚNICAMENTE el texto oral en párrafos."""
 
 
 def build_presentation_system_prompt(req: PresentationRequest) -> str:
@@ -982,18 +1063,20 @@ def build_presentation_system_prompt(req: PresentationRequest) -> str:
     )
 
     if req.min_words_per_slide is not None and req.max_words_per_slide is not None:
-        lo = min(req.min_words_per_slide, req.max_words_per_slide)
-        hi = max(req.min_words_per_slide, req.max_words_per_slide)
-        slide_word_rule = f"En TEXTO_CANVA de CADA página escribe obligatoriamente entre {lo} y {hi} palabras (sin pasarse ni quedarse corto)."
+        lo = min(req.min_words_per_slide, req.max_words_per_slide, MAX_SLIDE_WORDS)
+        hi = min(max(req.min_words_per_slide, req.max_words_per_slide), MAX_SLIDE_WORDS)
+        slide_word_rule = f"En TEXTO_CANVA de CADA página escribe obligatoriamente entre {lo} y {hi} palabras (máximo absoluto {MAX_SLIDE_WORDS} palabras)."
     elif req.min_words_per_slide is not None:
-        slide_word_rule = f"En TEXTO_CANVA de CADA página escribe como mínimo {req.min_words_per_slide} palabras."
+        lo = min(req.min_words_per_slide, MAX_SLIDE_WORDS)
+        slide_word_rule = f"En TEXTO_CANVA de CADA página escribe entre {lo} y {MAX_SLIDE_WORDS} palabras."
     elif req.max_words_per_slide is not None:
-        slide_word_rule = f"En TEXTO_CANVA de CADA página escribe como máximo {req.max_words_per_slide} palabras."
+        hi = min(req.max_words_per_slide, MAX_SLIDE_WORDS)
+        slide_word_rule = f"En TEXTO_CANVA de CADA página escribe como máximo {hi} palabras."
     else:
-        slide_word_rule = "En TEXTO_CANVA pon máximo 3 o 4 puntos muy cortos (6 a 12 palabras por punto) o una idea central de menos de 35 palabras."
+        slide_word_rule = f"En TEXTO_CANVA pon máximo 3 o 4 puntos muy cortos (6 a 12 palabras por punto) y nunca pases de {MAX_SLIDE_WORDS} palabras."
 
     notes_rule = (
-        "GUION: 2-4 frases naturales y directas para decir en voz alta mientras proyectas esa página (con ritmo humano variado)."
+        "GUION: 2-4 frases claras para decir en voz alta mientras proyectas esa página."
         if req.include_notes
         else ""
     )
@@ -1003,15 +1086,22 @@ def build_presentation_system_prompt(req: PresentationRequest) -> str:
         else ""
     )
 
-    return f"""Eres un diseñador de presentaciones en Canva y redactor humano en español.
-Tu trabajo es crear exactamente el contenido listo para copiar y pegar en Canva, página por página.
+    style_rule = (
+        '2. LENGUAJE NATURAL HUMANO: Nada de clichés de IA (prohibido: "en el vertiginoso mundo actual", "cabe destacar", "fundamental", "crucial", "panorama", "entramado", "potenciar", "en conclusión", "innovación disruptiva", "guiones largos —").'
+        if req.humanize_copy
+        else "2. REDACCIÓN ESTÁNDAR SIN HUMANIZAR: Redacta de forma directa, informativa y ordenada, sin forzar expresiones coloquiales ni trucos anti-detección."
+    )
+
+    return f"""Eres un diseñador de presentaciones en Canva y redactor en español.
+Tu trabajo es crear el contenido listo para copiar y pegar en Canva, página por página.
+Si el usuario adjunta archivos para sacar información, extrae de ahí los datos clave. Si adjunta archivos para basarse, imita su enfoque, estructura o estilo.
 
 ESTÁNDAR ELEGIDO:
 {std_desc}{audience_line}{req_block}{canva_ref_block}
 
-REGLAS DE ORO PARA CANVA (ESTRICTO):
+REGLAS PARA CANVA (ESTRICTO):
 1. TÍTULO Y TEXTO EN PANTALLA: En cada página pon primero un título corto (máx. 6 palabras), subtítulo breve (opcional, máx. 10 palabras) y luego el texto. {slide_word_rule}
-2. LENGUAJE NATURAL HUMANO: Nada de clichés de IA (prohibido: "en el vertiginoso mundo actual", "cabe destacar", "fundamental", "crucial", "panorama", "entramado", "potenciar", "en conclusión", "innovación disruptiva", "guiones largos —").
+{style_rule}
 3. ESTRUCTURA EXACTA POR CADA PÁGINA (usa exactamente estas etiquetas sin markdown extra ni asteriscos en las etiquetas):
 ===PAGINA X===
 TITULO: <título corto para Canva>
@@ -1083,6 +1173,9 @@ def parse_presentation_slides(
                     seed=page_num + 17,
                 )
 
+        if canva_text:
+            canva_text = _cap_words(canva_text, MAX_SLIDE_WORDS)
+
         slides.append({
             "page": page_num,
             "title": title,
@@ -1096,6 +1189,8 @@ def parse_presentation_slides(
 
 
 async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[str]:
+    import asyncio
+
     try:
         api_key = _get_api_key()
         model = _resolve_model(req.model)
@@ -1105,16 +1200,33 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
 
     timeout = httpx.Timeout(connect=10.0, read=120.0, write=30.0, pool=10.0)
 
-    # Modo Texto oral: genera párrafos continuos humanizados (no diapositivas)
+    ref_parts: list[dict] = []
+    for f in (req.info_files or [])[:5]:
+        ref_parts.extend(_file_to_gemini_parts(f, "ARCHIVO PARA SACAR INFORMACIÓN Y DATOS"))
+    for f in (req.base_files or [])[:5]:
+        ref_parts.extend(_file_to_gemini_parts(f, "ARCHIVO BASE PARA IMITAR ESTILO Y ESTRUCTURA"))
+    for cf in (req.canva_example_files or [])[:6]:
+        ref_parts.extend(_file_to_gemini_parts(cf, "CANVA DE EJEMPLO DEL USUARIO"))
+
+    # Modo Texto oral: genera párrafos continuos (humanizados o estándar según req.humanize_copy)
     if req.standard == "oral":
         system_prompt = build_oral_system_prompt(req)
-        user_prompt = f"Tema de la exposición oral: {req.topic}\nRedacta ahora la exposición completa en párrafos naturales."
+        user_prompt = f"Tema de la exposición oral: {req.topic}\nRedacta ahora la exposición completa en párrafos continuos."
         yield _sse("meta", {"model": model, "mode": "oral", "total_pages": 1, "batches": 1})
 
         raw_oral = ""
         async with httpx.AsyncClient(timeout=timeout) as client:
             try:
-                async for tok in _iter_gemini_tokens(client, api_key, model, system_prompt, user_prompt, temperature=0.92, top_p=0.95):
+                async for tok in _iter_gemini_tokens(
+                    client,
+                    api_key,
+                    model,
+                    system_prompt,
+                    user_prompt,
+                    temperature=0.9 if req.humanize_copy else 0.55,
+                    top_p=0.95,
+                    extra_parts=ref_parts or None,
+                ):
                     raw_oral += tok
                     yield _sse("token", {"token": tok})
             except Exception as exc:
@@ -1158,13 +1270,11 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
 
     all_raw_parts: list[str] = []
     covered_titles: list[str] = []
-    canva_parts: list[dict] = []
-    if req.canva_example_files:
-        for cf in req.canva_example_files[:6]:
-            canva_parts.extend(_file_to_gemini_parts(cf, "CANVA DE EJEMPLO DEL USUARIO"))
 
     async with httpx.AsyncClient(timeout=timeout) as client:
         for b_idx, (p_start, p_end) in enumerate(ranges, start=1):
+            if b_idx > 1:
+                await asyncio.sleep(2.2)
             extra_ctx = ""
             if covered_titles:
                 extra_ctx = f"\nPáginas anteriores ya cubiertas (NO repitas estos apartados): {', '.join(covered_titles)}."
@@ -1187,9 +1297,9 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
                     model,
                     system_prompt,
                     user_prompt,
-                    temperature=0.82,
+                    temperature=0.82 if req.humanize_copy else 0.55,
                     top_p=0.94,
-                    extra_parts=canva_parts if b_idx == 1 else None,
+                    extra_parts=ref_parts if (b_idx == 1 and ref_parts) else None,
                 ):
                     batch_raw += tok
                     yield _sse("token", {"token": tok})
@@ -1241,19 +1351,29 @@ async def engine_status() -> dict:
 
 @app.post("/api/detect")
 async def detect_ai(req: DetectRequest) -> dict:
+    if _word_count(req.text) > DETECTOR_MAX_WORDS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El detector admite como máximo {DETECTOR_MAX_WORDS} palabras.",
+        )
     return analyze_ai_signals(req.text)
 
 
 @app.post("/api/humanize")
 async def humanize_stream(req: HumanizeRequest) -> StreamingResponse:
+    if _word_count(req.text) > HUMANIZER_MAX_WORDS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El humanizador admite como máximo {HUMANIZER_MAX_WORDS} palabras.",
+        )
     if req.tone not in TONE_INSTRUCTIONS:
         req.tone = "casual"
     req.target_ai_pct = max(0, min(70, req.target_ai_pct))
     req.imperfection_level = max(0, min(3, req.imperfection_level))
-    if req.min_words is not None and req.min_words <= 0:
-        req.min_words = None
-    if req.max_words is not None and req.max_words <= 0:
-        req.max_words = None
+    if req.min_words is not None:
+        req.min_words = None if req.min_words <= 0 else min(HUMANIZER_MAX_WORDS, req.min_words)
+    if req.max_words is not None:
+        req.max_words = None if req.max_words <= 0 else min(HUMANIZER_MAX_WORDS, req.max_words)
     return StreamingResponse(
         stream_two_pass_humanization(req),
         media_type="text/event-stream",
@@ -1269,11 +1389,17 @@ async def humanize_stream(req: HumanizeRequest) -> StreamingResponse:
 async def presentation_stream(req: PresentationRequest) -> StreamingResponse:
     if req.standard not in PRESENTATION_STANDARDS:
         req.standard = "estandar"
-    req.num_pages = max(1, min(50, req.num_pages or 8))
-    if req.min_words_per_slide is not None and req.min_words_per_slide <= 0:
-        req.min_words_per_slide = None
-    if req.max_words_per_slide is not None and req.max_words_per_slide <= 0:
-        req.max_words_per_slide = None
+    req.num_pages = max(1, min(MAX_SLIDES, req.num_pages or 1))
+    if req.min_words_per_slide is not None:
+        if req.min_words_per_slide <= 0:
+            req.min_words_per_slide = None
+        elif req.standard != "oral":
+            req.min_words_per_slide = min(MAX_SLIDE_WORDS, req.min_words_per_slide)
+    if req.max_words_per_slide is not None:
+        if req.max_words_per_slide <= 0:
+            req.max_words_per_slide = None
+        elif req.standard != "oral":
+            req.max_words_per_slide = min(MAX_SLIDE_WORDS, req.max_words_per_slide)
     return StreamingResponse(
         stream_canva_presentation(req),
         media_type="text/event-stream",
@@ -1309,14 +1435,16 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
     timeout = httpx.Timeout(connect=10.0, read=45.0, write=15.0, pool=10.0)
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
         try:
-            r = await client.post(
-                f"{GEMINI_API_BASE}/models/{model}:generateContent",
-                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                json={
+            r = await _post_gemini_json(
+                client,
+                model,
+                api_key,
+                {
                     "systemInstruction": {"parts": [{"text": prompt_sys}]},
                     "contents": [{"role": "user", "parts": [{"text": prompt_user}]}],
                     "generationConfig": {"temperature": 0.7},
                 },
+                pace_seconds=0.5,
             )
             if r.status_code == 200:
                 txt = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
@@ -1328,13 +1456,15 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
         # 2. Intentar generación nativa en Gemini Image si la cuenta tiene cuota
         for img_model in ("gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"):
             try:
-                ir = await client.post(
-                    f"{GEMINI_API_BASE}/models/{img_model}:generateContent",
-                    headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                    json={
+                ir = await _post_gemini_json(
+                    client,
+                    img_model,
+                    api_key,
+                    {
                         "contents": [{"parts": [{"text": visual_prompt}]}],
                         "generationConfig": {"responseModalities": ["IMAGE"]},
                     },
+                    pace_seconds=0.4,
                 )
                 if ir.status_code == 200:
                     for part in ir.json().get("candidates", [{}])[0].get("content", {}).get("parts", []):
@@ -1372,14 +1502,16 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
             "Return ONLY the raw <svg ...>...</svg> markup."
         )
         try:
-            sr = await client.post(
-                f"{GEMINI_API_BASE}/models/{model}:generateContent",
-                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                json={
+            sr = await _post_gemini_json(
+                client,
+                model,
+                api_key,
+                {
                     "systemInstruction": {"parts": [{"text": svg_sys}]},
                     "contents": [{"role": "user", "parts": [{"text": visual_prompt}]}],
                     "generationConfig": {"temperature": 0.6},
                 },
+                pace_seconds=0.4,
             )
             if sr.status_code == 200:
                 svg_raw = sr.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
@@ -1597,10 +1729,11 @@ Devuelve ÚNICAMENTE un JSON válido con estas claves exactas:
 
     timeout = httpx.Timeout(connect=10.0, read=90.0, write=30.0, pool=10.0)
     async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.post(
-            f"{GEMINI_API_BASE}/models/{model}:generateContent",
-            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-            json={
+        resp = await _post_gemini_json(
+            client,
+            model,
+            api_key,
+            {
                 "systemInstruction": {"parts": [{"text": sys_prompt}]},
                 "contents": [{"role": "user", "parts": parts}],
                 "generationConfig": {
@@ -1608,6 +1741,7 @@ Devuelve ÚNICAMENTE un JSON válido con estas claves exactas:
                     "responseMimeType": "application/json",
                 },
             },
+            pace_seconds=0.7,
         )
         if resp.status_code != 200:
             raise HTTPException(status_code=502, detail=f"Error analizando el Canva ({resp.status_code}): {resp.text[:250]}")
@@ -1673,37 +1807,42 @@ async def presentation_chat_endpoint(req: PresentationChatRequest) -> dict:
             hist_lines.append(f"{role_label}: {txt[:800]}")
     hist_block = "\n".join(hist_lines)
 
-    sys_prompt = """Eres un asistente experto en presentaciones de Canva integrado justo al lado del editor del usuario.
+    human_rule_line = (
+        '3. Mantén tono humano sin clichés de IA ("cabe destacar", "en conclusión", "fundamental", "crucial", "panorama", "entramado", "potenciar", "en el vertiginoso mundo actual", "guiones largos —").'
+        if req.humanize_copy
+        else "3. Redacta de forma directa, clara y estándar sin aplicar estilos de humanización anti-detección."
+    )
+
+    sys_prompt = f"""Eres un asistente experto en presentaciones de Canva integrado justo al lado del editor del usuario.
 Puedes hablar con el usuario, aconsejarle y, sobre todo, MODIFICAR o REESCRIBIR su presentación entera (cambiar formato, estilo, número de páginas, idioma, tono, estructura de Canva, convertirlo a preguntas/respuestas, pitch, exposición oral en párrafos, editar una diapositiva concreta, etc.).
 
 REGLAS IMPORTANTES:
-1. Si el usuario pide cambiar el formato, modificar páginas, añadir/quitar diapositivas, reescribir textos, traducir, crear la presentación desde cero o pasarla a texto oral, pon "action": "update_slides" (o "update_oral" si pide párrafos orales sin diapositivas) y devuelve TODOS los bloques actualizados completos.
+1. Si el usuario pide cambiar el formato, modificar páginas, añadir/quitar diapositivas, reescribir textos, traducir, crear la presentación desde cero o pasarla a texto oral, pon "action": "update_slides" (o "update_oral" si pide párrafos orales sin diapositivas) y devuelve TODOS los bloques actualizados completos (máximo {MAX_SLIDES} páginas y máximo {MAX_SLIDE_WORDS} palabras por canva_text).
 2. Si el usuario solo hace una pregunta general o pide consejo sin pedir cambios en las diapositivas, pon "action": "reply_only".
-3. Mantén tono humano sin clichés de IA ("cabe destacar", "en conclusión", "fundamental", "crucial", "panorama", "entramado", "potenciar", "en el vertiginoso mundo actual", "guiones largos —").
+{human_rule_line}
 4. Respeta si include_notes es true/false (a menos que el usuario te pida explícitamente añadir o quitar el guion de lo que decir).
 
 Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
-{
+{{
   "reply": "Mensaje corto, cercano y claro para el usuario explicando qué has cambiado o respondiendo su duda.",
   "action": "update_slides | update_oral | reply_only",
   "slides": [
-    {
+    {{
       "page": 1,
       "title": "Título corto",
       "subtitle": "Subtítulo breve o cadena vacía",
       "canva_text": "Texto listo para copiar en Canva",
       "speaker_notes": "Guion hablado si corresponde o cadena vacía",
       "canva_design": "Sugerencia de plantilla Canva y búsqueda si corresponde o cadena vacía"
-    }
+    }}
   ],
   "oral_text": "Cadena vacía salvo si action es update_oral",
   "updated_num_pages": entero o null
-}"""
+}}"""
 
     ctx_prompt = (
         f"CONTEXTO DE LA PRESENTACIÓN:\n"
         f"- Tema: {req.topic or '(no especificado)'}\n"
-        f"- Tipo elegido: {req.standard}\n"
         f"- Páginas configuradas: {req.num_pages or 'libre'}\n"
         f"- Público/curso: {req.audience_level or '(general)'}\n"
         f"- Requisitos del usuario: {req.requirements or '(ninguno)'}\n"
@@ -1717,17 +1856,19 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
 
     timeout = httpx.Timeout(connect=10.0, read=90.0, write=30.0, pool=10.0)
     async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.post(
-            f"{GEMINI_API_BASE}/models/{model}:generateContent",
-            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-            json={
+        resp = await _post_gemini_json(
+            client,
+            model,
+            api_key,
+            {
                 "systemInstruction": {"parts": [{"text": sys_prompt}]},
                 "contents": [{"role": "user", "parts": [{"text": ctx_prompt}]}],
                 "generationConfig": {
-                    "temperature": 0.72,
+                    "temperature": 0.72 if req.humanize_copy else 0.45,
                     "responseMimeType": "application/json",
                 },
             },
+            pace_seconds=0.7,
         )
         if resp.status_code != 200:
             raise HTTPException(status_code=502, detail=f"Error en el chatbot ({resp.status_code}): {resp.text[:250]}")
@@ -1745,7 +1886,7 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
 
     if action == "update_slides" and isinstance(parsed.get("slides"), list):
         clean_slides: list[dict] = []
-        for idx, s in enumerate(parsed["slides"], start=1):
+        for idx, s in enumerate(parsed["slides"][:MAX_SLIDES], start=1):
             if not isinstance(s, dict):
                 continue
             title = str(s.get("title") or f"Página {idx}").strip()
@@ -1768,6 +1909,8 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
                         target_ai_pct=10,
                         seed=idx + 31,
                     )
+            if canva_text:
+                canva_text = _cap_words(canva_text, MAX_SLIDE_WORDS)
             clean_slides.append({
                 "page": int(s.get("page") or idx),
                 "title": title,

@@ -181,12 +181,12 @@
             </div>
             <div class="grid grid-cols-2 gap-2.5 bg-zinc-50/80 border border-zinc-200 rounded-xl p-2.5">
               <div>
-                <label for="minWordsInput" class="block text-[11px] text-zinc-500 mb-1">Mínimo</label>
-                <input id="minWordsInput" type="number" min="10" max="50000" placeholder="Ej: 150" class="w-full bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-500" />
+                <label for="minWordsInput" class="block text-[11px] text-zinc-500 mb-1">Mínimo (máx 2.000)</label>
+                <input id="minWordsInput" type="number" min="10" max="2000" placeholder="Ej: 150" class="w-full bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-500" />
               </div>
               <div>
-                <label for="maxWordsInput" class="block text-[11px] text-zinc-500 mb-1">Máximo</label>
-                <input id="maxWordsInput" type="number" min="10" max="50000" placeholder="Ej: 350" class="w-full bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-500" />
+                <label for="maxWordsInput" class="block text-[11px] text-zinc-500 mb-1">Máximo (máx 2.000)</label>
+                <input id="maxWordsInput" type="number" min="10" max="2000" placeholder="Ej: 350" class="w-full bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-500" />
               </div>
             </div>
           </div>
@@ -277,8 +277,7 @@
           <div class="flex items-center justify-between px-4 py-3 bg-zinc-50/60 border-b border-zinc-100 gap-2 flex-wrap">
             <span class="text-sm font-medium text-zinc-800">Tu texto</span>
             <div class="flex items-center gap-1.5">
-              <span id="inCounter" class="text-xs tabular-nums text-zinc-400 mr-1">0 palabras · 0 caracteres</span>
-              <button id="btnSample" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">Ejemplo</button>
+              <span id="inCounter" class="text-xs tabular-nums text-zinc-400 mr-1">0 palabras · máx 2.000 humanizar / 3.000 detector</span>
               <button id="btnClear" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">Limpiar</button>
               <button id="btnPaste" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 transition">Pegar</button>
             </div>
@@ -391,9 +390,6 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5">
-            <button id="btnPresSample" type="button" class="px-3.5 py-2.5 rounded-xl text-sm font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-800 transition">
-              Cargar ejemplo
-            </button>
             <button id="btnGenPres" type="button" class="px-6 py-2.5 rounded-xl text-sm font-semibold bg-zinc-950 hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-wait text-white shadow-xs transition">
               <span id="btnGenPresText">Crear texto para Canva</span>
             </button>
@@ -493,14 +489,14 @@
           </div>
 
           <div id="presPagesWrap" class="lg:col-span-3 space-y-1.5">
-            <label for="presPages" class="block text-xs font-medium text-zinc-700">Número de páginas</label>
+            <label for="presPages" class="block text-xs font-medium text-zinc-700">Número de páginas (máx 50)</label>
             <input
               id="presPages"
               type="number"
               min="1"
               max="50"
               value=""
-              placeholder="Ej: 7"
+              placeholder="Ej: 7 (máx 50)"
               class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold tabular-nums text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500 transition"
             />
           </div>
@@ -508,11 +504,11 @@
           <div class="lg:col-span-4 space-y-1.5">
             <div class="flex items-baseline justify-between gap-2">
               <span id="presWordsLabel" class="text-xs font-medium text-zinc-700">Palabras por página (opcional)</span>
-              <span id="presWordsHint" class="text-[11px] text-zinc-400">Para que encaje en Canva</span>
+              <span id="presWordsHint" class="text-[11px] text-zinc-400">Máximo 250 por diapositiva</span>
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <input id="presMinWords" type="number" min="5" max="10000" placeholder="Mín (ej: 15)" class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3 py-2 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500" />
-              <input id="presMaxWords" type="number" min="5" max="10000" placeholder="Máx (ej: 40)" class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3 py-2 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500" />
+              <input id="presMinWords" type="number" min="1" max="250" placeholder="Mín (ej: 15)" class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3 py-2 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500" />
+              <input id="presMaxWords" type="number" min="1" max="250" placeholder="Máx (250)" class="w-full bg-zinc-50/80 border border-zinc-200 rounded-xl px-3 py-2 text-sm tabular-nums text-zinc-900 placeholder-zinc-400 focus:bg-white focus:outline-none focus:border-zinc-500" />
             </div>
           </div>
         </div>
@@ -541,6 +537,37 @@
           </div>
         </div>
 
+        <!-- Dos archivos opcionales para mejores resultados -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-zinc-100">
+          <div class="bg-zinc-50/80 border border-zinc-200/80 rounded-xl p-3.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-semibold text-zinc-800">Cargar archivo para sacar información</div>
+                <div class="text-[11px] text-zinc-400">Opcional, para mejores resultados (apuntes, PDF, datos)</div>
+              </div>
+              <label for="presInfoFilesInput" class="cursor-pointer shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-200 shadow-2xs transition">
+                Subir archivo
+                <input id="presInfoFilesInput" type="file" multiple accept=".pdf,.docx,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp" class="hidden" />
+              </label>
+            </div>
+            <div id="presInfoFilesList" class="space-y-1 text-xs"></div>
+          </div>
+
+          <div class="bg-zinc-50/80 border border-zinc-200/80 rounded-xl p-3.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-semibold text-zinc-800">Cargar archivo para basarse</div>
+                <div class="text-[11px] text-zinc-400">Opcional, para mejores resultados (estilo, formato o guion)</div>
+              </div>
+              <label for="presBaseFilesInput" class="cursor-pointer shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-zinc-100 text-zinc-800 border border-zinc-200 shadow-2xs transition">
+                Subir archivo
+                <input id="presBaseFilesInput" type="file" multiple accept=".pdf,.docx,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp" class="hidden" />
+              </label>
+            </div>
+            <div id="presBaseFilesList" class="space-y-1 text-xs"></div>
+          </div>
+        </div>
+
         <!-- Opciones Canva -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-zinc-100">
           <label id="presNotesSwitchWrap" class="flex items-center justify-between gap-3 bg-zinc-50/80 border border-zinc-200/70 rounded-xl px-4 py-3 cursor-pointer select-none">
@@ -560,9 +587,15 @@
             <span class="switch-track"><span class="switch-thumb"></span></span>
           </label>
           <label class="flex items-center justify-between gap-3 bg-zinc-50/80 border border-zinc-200/70 rounded-xl px-4 py-3 cursor-pointer select-none">
-            <span class="text-sm text-zinc-700">Texto humanizado (sin clichés)</span>
-            <input id="chkPresHuman" type="checkbox" checked class="sr-only" />
-            <span class="switch-track"><span class="switch-thumb"></span></span>
+            <div>
+              <span class="text-sm text-zinc-700 block">Humanizar texto</span>
+              <span class="text-[11px] text-zinc-400">OFF = texto normal sin humanizar</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="presHumanState" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-zinc-900 text-white">ON</span>
+              <input id="chkPresHuman" type="checkbox" checked class="sr-only" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </div>
           </label>
         </div>
 
@@ -683,25 +716,37 @@
       showToast('Configuración guardada en este navegador');
     });
 
-    // Helper para streaming directo en modo GitHub Pages (si no hay backend Python)
-    async function* streamDirectGemini(systemPrompt, userPrompt, temperature = 0.9) {
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    // Helper para streaming directo en modo GitHub Pages (con pausa y reintento ante ratelimits 429)
+    async function* streamDirectGemini(systemPrompt, userPrompt, temperature = 0.9, extraParts = []) {
       if (!directApiKey) {
         $('staticSetupBox').classList.remove('hidden');
         throw new Error('Configura tu servidor o tu clave arriba para usarlo en modo web estática.');
       }
       const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse';
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': directApiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-          generationConfig: { temperature, topP: 0.95 },
-        }),
-      });
+      const parts = [...(extraParts || []), { text: userPrompt }];
+      await sleep(700);
+      let res = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': directApiKey,
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: 'user', parts }],
+            generationConfig: { temperature, topP: 0.95 },
+          }),
+        });
+        if ((res.status === 429 || res.status === 503) && attempt < 2) {
+          await sleep(2600 * (attempt + 1));
+          continue;
+        }
+        break;
+      }
       if (!res.ok) throw new Error(`Error API (${res.status})`);
       const reader = res.body.getReader();
       const dec = new TextDecoder('utf-8');
@@ -815,7 +860,20 @@
     function updateCounter(el, target) {
       const v = el.value;
       const chars = v.length;
-      const words = v.trim() ? v.trim().split(/\s+/).length : 0;
+      const words = countWords(v);
+      if (target === $('inCounter')) {
+        if (words > 3000) {
+          target.className = 'text-xs tabular-nums text-rose-600 font-medium mr-1';
+          target.textContent = `${words.toLocaleString()} palabras · máx 3.000 detector / 2.000 humanizar`;
+        } else if (words > 2000) {
+          target.className = 'text-xs tabular-nums text-amber-600 font-medium mr-1';
+          target.textContent = `${words.toLocaleString()} / 2.000 humanizar · ${words.toLocaleString()} / 3.000 detector`;
+        } else {
+          target.className = 'text-xs tabular-nums text-zinc-400 mr-1';
+          target.textContent = `${words.toLocaleString()} / 2.000 pal. humanizar · 3.000 detector`;
+        }
+        return;
+      }
       target.textContent = `${words.toLocaleString()} palabras · ${chars.toLocaleString()} caracteres`;
     }
 
@@ -970,13 +1028,21 @@
     async function runHumanize(customSeed = null) {
       const text = inputEl.value;
       if (!text.trim()) return;
+      const inWords = countWords(text);
+      if (inWords > 2000) {
+        showToast('El humanizador admite como máximo 2.000 palabras');
+        $('statusMsg').textContent = 'Límite: máx. 2.000 palabras para humanizar';
+        return;
+      }
 
       if (currentAbort) currentAbort.abort();
       currentAbort = new AbortController();
       if (diffActive) $('btnDiff').click();
 
-      const minWords = parseOptionalInt('minWordsInput');
-      const maxWords = parseOptionalInt('maxWordsInput');
+      let minWords = parseOptionalInt('minWordsInput');
+      let maxWords = parseOptionalInt('maxWordsInput');
+      if (minWords && minWords > 2000) minWords = 2000;
+      if (maxWords && maxWords > 2000) maxWords = 2000;
 
       const btn = $('btnHumanize');
       const progressWrap = $('progressWrap');
@@ -1126,6 +1192,12 @@
     });
 
     async function analyzeInputText(txt) {
+      const wc = countWords(txt);
+      if (wc > 3000) {
+        $('verdictBefore').textContent = 'Límite superado (máx. 3.000 palabras en detector)';
+        $('rhythmBefore').textContent = `Tienes ${wc.toLocaleString()} palabras`;
+        return;
+      }
       if (staticMode) {
         updateSemicircle('arcBefore', 'pctBefore', 'verdictBefore', 'rhythmBefore', clientAnalyzeAI(txt));
         return;
@@ -1135,6 +1207,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: txt }),
       });
+      if (!res.ok) return;
       const data = await res.json();
       updateSemicircle('arcBefore', 'pctBefore', 'verdictBefore', 'rhythmBefore', data);
       const cliches = data.cliches_found || [];
@@ -1193,14 +1266,6 @@
       $('btnRehumanize').classList.add('hidden');
     });
 
-    $('btnSample').addEventListener('click', async () => {
-      inputEl.value = `En el vertiginoso mundo actual, la inteligencia artificial representa un punto de inflexión fascinante que está transformando profundamente el panorama laboral. Cabe destacar que esta herramienta no solo optimiza tareas repetitivas, sino que también permite potenciar la creatividad humana en el entorno digital.
-
-Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debido a su impacto social. No obstante, las empresas que logren adaptarse serán testigo de un crecimiento robusto y sostenido. En conclusión, abrazar estas innovaciones resulta crucial para garantizar el éxito en última instancia.`;
-      updateCounter(inputEl, $('inCounter'));
-      await analyzeInputText(inputEl.value);
-    });
-
     // -----------------------------------------------------------------------
     // PESTAÑA 2: PRESENTACIONES PARA CANVA (BARRA COMPLETA, TÍTULO Y LUEGO TEXTO)
     // -----------------------------------------------------------------------
@@ -1209,6 +1274,8 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
     let lastOralText = '';
     let slideImagesCache = {};
     let presAbort = null;
+    let presInfoFiles = [];
+    let presBaseFiles = [];
 
     function syncNotesSwitchBadge() {
       const on = $('chkPresNotes').checked;
@@ -1220,6 +1287,17 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
     }
     $('chkPresNotes').addEventListener('change', syncNotesSwitchBadge);
     syncNotesSwitchBadge();
+
+    function syncHumanSwitchBadge() {
+      const on = $('chkPresHuman').checked;
+      const badge = $('presHumanState');
+      badge.textContent = on ? 'ON' : 'OFF';
+      badge.className = on
+        ? 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-zinc-900 text-white'
+        : 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-zinc-200 text-zinc-600';
+    }
+    $('chkPresHuman').addEventListener('change', syncHumanSwitchBadge);
+    syncHumanSwitchBadge();
 
     document.querySelectorAll('.std-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1237,9 +1315,11 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
         $('presNotesSwitchWrap').classList.toggle('hidden', isOral);
         $('presDesignSwitchWrap').classList.toggle('hidden', isOral);
         $('presWordsLabel').textContent = isOral ? 'Extensión del texto oral (palabras)' : 'Palabras por página (opcional)';
-        $('presWordsHint').textContent = isOral ? 'Total del discurso en párrafos' : 'Para que encaje en Canva';
+        $('presWordsHint').textContent = isOral ? 'Total del discurso en párrafos' : 'Máximo 250 por diapositiva';
+        $('presMinWords').max = isOral ? '2000' : '250';
+        $('presMaxWords').max = isOral ? '2000' : '250';
         $('presMinWords').placeholder = isOral ? 'Mín (ej: 250)' : 'Mín (ej: 15)';
-        $('presMaxWords').placeholder = isOral ? 'Máx (ej: 450)' : 'Máx (ej: 40)';
+        $('presMaxWords').placeholder = isOral ? 'Máx (ej: 450)' : 'Máx (250)';
         $('btnGenPresText').textContent = isOral ? 'Crear texto oral' : 'Crear texto para Canva';
       });
     });
@@ -1513,12 +1593,20 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
         showToast('Escribe cuántas páginas quieres en tu presentación');
         return;
       }
+      if (selectedStandard !== 'oral' && rawPages > 50) {
+        $('presPages').value = '50';
+        showToast('El límite máximo es 50 diapositivas (ajustado a 50)');
+      }
       const numPages = selectedStandard === 'oral' ? 1 : Math.min(50, rawPages);
 
       if (presAbort) presAbort.abort();
       presAbort = new AbortController();
-      const minW = parseOptionalInt('presMinWords');
-      const maxW = parseOptionalInt('presMaxWords');
+      let minW = parseOptionalInt('presMinWords');
+      let maxW = parseOptionalInt('presMaxWords');
+      if (selectedStandard !== 'oral') {
+        if (minW && minW > 250) { minW = 250; $('presMinWords').value = '250'; showToast('Máximo 250 palabras por diapositiva'); }
+        if (maxW && maxW > 250) { maxW = 250; $('presMaxWords').value = '250'; showToast('Máximo 250 palabras por diapositiva'); }
+      }
 
       const btn = $('btnGenPres');
       const wrap = $('presProgressWrap');
@@ -1538,29 +1626,61 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
       slideImagesCache = {};
       let rawBuffer = '';
       const t0 = performance.now();
+      const humanizeCopy = $('chkPresHuman').checked;
+
+      function filesToDirectGeminiParts(filesArr, label) {
+        const out = [];
+        for (const f of (filesArr || []).slice(0, 5)) {
+          const mime = f.mime || '';
+          const nameLower = (f.name || '').toLowerCase();
+          if (mime === 'application/pdf' || nameLower.endsWith('.pdf')) {
+            out.push({ text: `[${label}: ${f.name}]` });
+            out.push({ inlineData: { mimeType: 'application/pdf', data: f.data_b64 } });
+          } else if (mime.startsWith('image/')) {
+            out.push({ text: `[${label}: ${f.name}]` });
+            out.push({ inlineData: { mimeType: mime, data: f.data_b64 } });
+          } else {
+            try {
+              const bytes = Uint8Array.from(atob(f.data_b64), (c) => c.charCodeAt(0));
+              const txt = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+              out.push({ text: `[${label}: ${f.name}]\n${txt.slice(0, 15000)}` });
+            } catch {}
+          }
+        }
+        return out;
+      }
 
       try {
         if (staticMode) {
+          const extraParts = [
+            ...filesToDirectGeminiParts(presInfoFiles, 'ARCHIVO PARA SACAR INFORMACIÓN'),
+            ...filesToDirectGeminiParts(presBaseFiles, 'ARCHIVO PARA BASARSE'),
+            ...(selectedStandard === 'ejemplo_canva' ? filesToDirectGeminiParts(canvaExampleFiles, 'CANVA DE EJEMPLO') : []),
+          ];
           if (selectedStandard === 'oral') {
             const wcRule = (minW && maxW) ? `Entre ${minW} y ${maxW} palabras.`
               : minW ? `Mínimo ${minW} palabras.`
               : maxW ? `Máximo ${maxW} palabras.` : 'Unos 3 a 5 párrafos (250-450 palabras).';
-            const sys = `Redacta una exposición oral en párrafos continuos y naturales (SIN diapositivas ni viñetas). ${wcRule} Alterna frases muy cortas (3-6 palabras) con frases largas (20-30 palabras). Cero clichés de IA ni guiones largos.`;
+            const styleRule = humanizeCopy
+              ? 'Alterna frases muy cortas (3-6 palabras) con frases largas (20-30 palabras). Cero clichés de IA ni guiones largos.'
+              : 'Usa redacción expositiva estándar y directa, sin estilos coloquiales ni modificaciones de humanización.';
+            const sys = `Redacta una exposición oral en párrafos continuos (SIN diapositivas ni viñetas). ${wcRule} ${styleRule}`;
             const usr = `Tema: ${topic}. Público: ${$('presAudience').value}. Requisitos: ${$('presReq').value}.`;
-            for await (const tok of streamDirectGemini(sys, usr, 0.9)) {
+            for await (const tok of streamDirectGemini(sys, usr, humanizeCopy ? 0.9 : 0.55, extraParts)) {
               rawBuffer += tok;
               renderOralResult(rawBuffer);
             }
             renderOralResult(rawBuffer, clientAnalyzeAI(rawBuffer));
           } else {
-            const wordConstraint = (minW && maxW) ? `Entre ${minW} y ${maxW} palabras en TEXTO_CANVA por página.`
-              : minW ? `Mínimo ${minW} palabras en TEXTO_CANVA por página.`
+            const wordConstraint = (minW && maxW) ? `Entre ${minW} y ${maxW} palabras en TEXTO_CANVA por página (máximo 250).`
+              : minW ? `Mínimo ${minW} palabras y máximo 250 palabras en TEXTO_CANVA por página.`
               : maxW ? `Máximo ${maxW} palabras en TEXTO_CANVA por página.`
-              : 'Texto breve (15-40 palabras en TEXTO_CANVA por página).';
+              : 'Texto breve (15-40 palabras en TEXTO_CANVA por página, nunca más de 250).';
             const canvaStyleHint = $('canvaStyleSummary').value.trim();
-            const sys = `Eres diseñador de presentaciones en Canva. Crea exactamente ${numPages} bloques con etiquetas ===PAGINA X===, TITULO:, SUBTITULO:, TEXTO_CANVA:, ${$('chkPresNotes').checked ? 'GUION:,' : ''} ${$('chkPresDesign').checked ? 'DISENO_CANVA:' : ''}. ${wordConstraint} ${canvaStyleHint ? `IMITA FIELMENTE ESTE CANVA DE EJEMPLO: ${canvaStyleHint}. ` : ''}Tono natural sin clichés de IA.`;
+            const toneInstr = humanizeCopy ? 'Tono natural humano sin clichés de IA.' : 'Redacción estándar y directa sin humanizar.';
+            const sys = `Eres diseñador de presentaciones en Canva. Crea exactamente ${numPages} bloques con etiquetas ===PAGINA X===, TITULO:, SUBTITULO:, TEXTO_CANVA:, ${$('chkPresNotes').checked ? 'GUION:,' : ''} ${$('chkPresDesign').checked ? 'DISENO_CANVA:' : ''}. ${wordConstraint} ${canvaStyleHint ? `IMITA FIELMENTE ESTE CANVA DE EJEMPLO: ${canvaStyleHint}. ` : ''}${toneInstr}`;
             const usr = `Tema: ${topic}. Público: ${$('presAudience').value}. Requisitos: ${$('presReq').value}.`;
-            for await (const tok of streamDirectGemini(sys, usr, 0.8)) {
+            for await (const tok of streamDirectGemini(sys, usr, humanizeCopy ? 0.8 : 0.5, extraParts)) {
               rawBuffer += tok;
               const partial = parsePartialSlides(rawBuffer);
               if (partial.length) renderSlides(partial);
@@ -1597,11 +1717,13 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
             requirements: $('presReq').value,
             canva_example_analysis: canvaGuide,
             canva_example_files: selectedStandard === 'ejemplo_canva' ? canvaExampleFiles.slice(0, 6) : [],
+            info_files: presInfoFiles.slice(0, 5),
+            base_files: presBaseFiles.slice(0, 5),
             min_words_per_slide: minW,
             max_words_per_slide: maxW,
             include_notes: $('chkPresNotes').checked,
             include_canva_tips: $('chkPresDesign').checked,
-            humanize_copy: $('chkPresHuman').checked,
+            humanize_copy: humanizeCopy,
           }),
         });
 
@@ -1679,14 +1801,42 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
 
     $('btnGenPres').addEventListener('click', runGeneratePresentation);
 
-    $('btnPresSample').addEventListener('click', () => {
-      $('presTopic').value = 'La Revolución Industrial';
-      $('presPages').value = '6';
-      $('presMinWords').value = 18;
-      $('presMaxWords').value = 35;
-      $('presAudience').value = '4º ESO - Historia';
-      $('presReq').value = 'Incluir causas en Inglaterra, inventos clave (máquina de vapor y ferrocarril), condiciones de vida de los obreros y consecuencias actuales.';
-    });
+    function renderOptionalFileChips(containerId, arr) {
+      const box = $(containerId);
+      box.innerHTML = '';
+      if (!arr.length) return;
+      arr.forEach((f, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 rounded-lg bg-white border border-zinc-200 px-2.5 py-1';
+        row.innerHTML = `
+          <span class="truncate text-zinc-700 font-medium">${escapeHtml(f.name)}</span>
+          <button type="button" class="text-[11px] text-zinc-400 hover:text-rose-600">Quitar</button>
+        `;
+        row.querySelector('button').addEventListener('click', () => {
+          arr.splice(idx, 1);
+          renderOptionalFileChips(containerId, arr);
+        });
+        box.appendChild(row);
+      });
+    }
+
+    function bindPresOptionalFiles(inputId, listId, bucket) {
+      $(inputId).addEventListener('change', async () => {
+        for (const f of Array.from($(inputId).files || [])) {
+          try {
+            const p = await readCanvaFilePayload(f);
+            bucket.push(p);
+          } catch (err) {
+            showToast(err.message || 'Error leyendo archivo');
+          }
+        }
+        $(inputId).value = '';
+        renderOptionalFileChips(listId, bucket);
+      });
+    }
+
+    bindPresOptionalFiles('presInfoFilesInput', 'presInfoFilesList', presInfoFiles);
+    bindPresOptionalFiles('presBaseFilesInput', 'presBaseFilesList', presBaseFiles);
 
     function buildFullPresentationText() {
       if (lastOralText && !lastSlides.length) {
@@ -1865,6 +2015,26 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
       }
     }
 
+    async function postDirectGeminiJsonWithRetry(body) {
+      await sleep(700);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(directApiKey)}`;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const json = await resp.json().catch(() => ({}));
+        if ((resp.status === 429 || resp.status === 503) && attempt < 2) {
+          await sleep(2600 * (attempt + 1));
+          continue;
+        }
+        if (!resp.ok) throw new Error(json?.error?.message || `Error Gemini (${resp.status})`);
+        return json;
+      }
+      throw new Error('Error Gemini por límite temporal de peticiones.');
+    }
+
     async function analyzeCanvaDirectGemini(payload) {
       const parts = [];
       for (const f of (payload.files || []).slice(0, 8)) {
@@ -1889,16 +2059,10 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
       parts.push({
         text: 'Analiza este Canva y devuelve ÚNICAMENTE un JSON válido con: {"style_summary":"...","visual_theme":"...","slide_structure":["Pág 1: ..."],"tone_and_writing":"...","detected_pages":null,"suggested_min_words":null,"suggested_max_words":null,"prompt_blueprint":"..."}'
       });
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(directApiKey)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: { temperature: 0.25, responseMimeType: 'application/json' },
-        }),
+      const json = await postDirectGeminiJsonWithRetry({
+        contents: [{ role: 'user', parts }],
+        generationConfig: { temperature: 0.25, responseMimeType: 'application/json' },
       });
-      const json = await resp.json();
-      if (!resp.ok) throw new Error(json?.error?.message || `Error Gemini (${resp.status})`);
       return JSON.parse(json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
     }
 
@@ -1978,17 +2142,14 @@ Asimismo, es fundamental subrayar el entramado de retos éticos que surgen debid
       const currentTxt = payload.slides.length
         ? payload.slides.map((s) => `Página ${s.page}: ${s.title}\nSubtítulo: ${s.subtitle || ''}\nTexto: ${s.canva_text}\nGuion: ${s.speaker_notes || ''}\nDiseño: ${s.canva_design || ''}`).join('\n---\n')
         : (payload.oral_text || '(Sin diapositivas aún)');
-      const prompt = `Eres un asistente de presentaciones Canva.\nTema: ${payload.topic || 'general'}\nPáginas: ${payload.num_pages || 'libre'}\nPresentación actual:\n${currentTxt}\n\nPetición del usuario: ${payload.message}\n\nDevuelve ÚNICAMENTE un JSON válido: {"reply":"...","action":"update_slides|update_oral|reply_only","slides":[{"page":1,"title":"...","subtitle":"...","canva_text":"...","speaker_notes":"","canva_design":"..."}],"oral_text":"","updated_num_pages":null}`;
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(directApiKey)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.7, responseMimeType: 'application/json' },
-        }),
+      const humNote = payload.humanize_copy
+        ? 'Usa tono natural humano sin clichés de IA.'
+        : 'Usa redacción estándar directa sin humanizar.';
+      const prompt = `Eres un asistente de presentaciones Canva.\nTema: ${payload.topic || 'general'}\nPáginas (máx 50): ${payload.num_pages || 'libre'}\nLímite palabras por diapositiva: 250.\n${humNote}\nPresentación actual:\n${currentTxt}\n\nPetición del usuario: ${payload.message}\n\nDevuelve ÚNICAMENTE un JSON válido: {"reply":"...","action":"update_slides|update_oral|reply_only","slides":[{"page":1,"title":"...","subtitle":"...","canva_text":"...","speaker_notes":"","canva_design":"..."}],"oral_text":"","updated_num_pages":null}`;
+      const json = await postDirectGeminiJsonWithRetry({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: payload.humanize_copy ? 0.7 : 0.45, responseMimeType: 'application/json' },
       });
-      const json = await resp.json();
-      if (!resp.ok) throw new Error(json?.error?.message || `Error Gemini (${resp.status})`);
       return JSON.parse(json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
     }
 
