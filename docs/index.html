@@ -390,6 +390,9 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5">
+            <button id="btnCheckPresDoubts" type="button" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-zinc-100 hover:bg-zinc-200 text-zinc-800 transition">
+              Preguntar dudas
+            </button>
             <button id="btnGenPres" type="button" class="px-6 py-2.5 rounded-xl text-sm font-semibold bg-zinc-950 hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-wait text-white shadow-xs transition">
               <span id="btnGenPresText">Crear texto para Canva</span>
             </button>
@@ -650,6 +653,7 @@
           </div>
 
           <div class="px-3.5 pt-2.5 pb-1 border-t border-zinc-100 flex flex-wrap gap-1.5 bg-white">
+            <button type="button" data-chat-prompt="Lee todo lo que he configurado en la presentación (tema, páginas, mínimo y máximo de palabras, requisitos y archivos) y dime si tienes alguna duda antes de crear o cambiar nada." class="pres-chat-chip text-[11px] font-medium px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white transition">Revisar ajustes y dudas</button>
             <button type="button" data-chat-prompt="Cambia el formato para que sea mucho más visual y corto por diapositiva" class="pres-chat-chip text-[11px] font-medium px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">Más corto y visual</button>
             <button type="button" data-chat-prompt="Cambia todas las diapositivas a formato preguntas y respuestas claras" class="pres-chat-chip text-[11px] font-medium px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">Preguntas y respuestas</button>
             <button type="button" data-chat-prompt="Añade 1 página nueva con un ejemplo práctico" class="pres-chat-chip text-[11px] font-medium px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition">+1 página práctica</button>
@@ -724,11 +728,17 @@
         $('staticSetupBox').classList.remove('hidden');
         throw new Error('Configura tu servidor o tu clave arriba para usarlo en modo web estática.');
       }
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse';
-      const parts = [...(extraParts || []), { text: userPrompt }];
-      await sleep(700);
+      const fallbackModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite'];
+      await sleep(750);
       let res = null;
-      for (let attempt = 0; attempt < 3; attempt++) {
+      let emittedSoFar = '';
+      for (let attempt = 0; attempt < fallbackModels.length; attempt++) {
+        const curModel = fallbackModels[attempt];
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${curModel}:streamGenerateContent?alt=sse`;
+        const curUser = emittedSoFar
+          ? `${userPrompt}\n\n[Continúa EXACTAMENTE desde aquí sin repetir lo anterior]:\n${emittedSoFar.slice(-1500)}`
+          : userPrompt;
+        const curParts = [...(extraParts || []), { text: curUser }];
         res = await fetch(url, {
           method: 'POST',
           headers: {
@@ -737,39 +747,57 @@
           },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: 'user', parts }],
+            contents: [{ role: 'user', parts: curParts }],
             generationConfig: { temperature, topP: 0.95 },
           }),
         });
-        if ((res.status === 429 || res.status === 503) && attempt < 2) {
-          await sleep(2600 * (attempt + 1));
+        if ((res.status === 429 || res.status === 503 || res.status === 404) && attempt < fallbackModels.length - 1) {
+          await sleep(2200 * (attempt + 1));
           continue;
         }
-        break;
-      }
-      if (!res.ok) throw new Error(`Error API (${res.status})`);
-      const reader = res.body.getReader();
-      const dec = new TextDecoder('utf-8');
-      let buf = '';
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        const lines = buf.split('\n');
-        buf = lines.pop();
-        for (const raw of lines) {
-          const line = raw.trim();
-          if (!line.startsWith('data:')) continue;
-          const jsonStr = line.slice(5).trim();
-          if (!jsonStr || jsonStr === '[DONE]') continue;
-          try {
-            const obj = JSON.parse(jsonStr);
-            const parts = obj.candidates?.[0]?.content?.parts || [];
-            for (const p of parts) {
-              if (p.text) yield p.text;
+        if (!res.ok) throw new Error(`Error API (${res.status})`);
+        const reader = res.body.getReader();
+        const dec = new TextDecoder('utf-8');
+        let buf = '';
+        let midRetry = false;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop();
+          for (const raw of lines) {
+            const line = raw.trim();
+            if (!line.startsWith('data:')) continue;
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr || jsonStr === '[DONE]') continue;
+            try {
+              const obj = JSON.parse(jsonStr);
+              if (obj.error) {
+                if ((obj.error.code === 429 || obj.error.code === 503) && attempt < 3) {
+                  midRetry = true;
+                  break;
+                }
+                throw new Error(obj.error.message || `Error API (${obj.error.code || 'stream'})`);
+              }
+              const candParts = obj.candidates?.[0]?.content?.parts || [];
+              for (const p of candParts) {
+                if (p.text) {
+                  emittedSoFar += p.text;
+                  yield p.text;
+                }
+              }
+            } catch (e) {
+              if (e && e.message && e.message.startsWith('Error API')) throw e;
             }
-          } catch {}
+          }
+          if (midRetry) break;
         }
+        if (midRetry) {
+          await sleep(2500 * (attempt + 1));
+          continue;
+        }
+        return;
       }
     }
 
@@ -2016,17 +2044,19 @@
     }
 
     async function postDirectGeminiJsonWithRetry(body) {
-      await sleep(700);
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(directApiKey)}`;
-      for (let attempt = 0; attempt < 3; attempt++) {
+      await sleep(750);
+      const fallbackModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite'];
+      for (let attempt = 0; attempt < fallbackModels.length; attempt++) {
+        const curModel = fallbackModels[attempt];
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${curModel}:generateContent?key=${encodeURIComponent(directApiKey)}`;
         const resp = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         });
         const json = await resp.json().catch(() => ({}));
-        if ((resp.status === 429 || resp.status === 503) && attempt < 2) {
-          await sleep(2600 * (attempt + 1));
+        if ((resp.status === 429 || resp.status === 503 || resp.status === 404) && attempt < fallbackModels.length - 1) {
+          await sleep(2200 * (attempt + 1));
           continue;
         }
         if (!resp.ok) throw new Error(json?.error?.message || `Error Gemini (${resp.status})`);
@@ -2121,16 +2151,23 @@
     // -----------------------------------------------------------------------
     let presChatHistory = [];
 
-    function appendPresChatBubble(role, text, badgeNote = '') {
+    function appendPresChatBubble(role, text, badgeNote = '', questions = []) {
       const wrap = $('presChatMessages');
       const item = document.createElement('div');
       if (role === 'user') {
         item.className = 'flex justify-end';
         item.innerHTML = `<div class="max-w-[88%] bg-zinc-950 text-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line">${escapeHtml(text)}</div>`;
       } else {
-        item.className = 'flex flex-col items-start gap-1';
+        item.className = 'flex flex-col items-start gap-1.5';
+        const qList = Array.isArray(questions) ? questions.filter(Boolean) : [];
+        const qHtml = qList.length
+          ? `<div class="mt-2 pt-2 border-t border-zinc-100 space-y-1">
+               <div class="text-[11px] font-semibold text-zinc-800">Dudas antes de continuar:</div>
+               ${qList.map((q, i) => `<div class="text-[11px] text-zinc-700 bg-zinc-50 border border-zinc-200/70 rounded-lg px-2.5 py-1.5">${i + 1}. ${escapeHtml(q)}</div>`).join('')}
+             </div>`
+          : '';
         item.innerHTML = `
-          <div class="max-w-[92%] bg-white border border-zinc-200/80 text-zinc-700 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line shadow-2xs">${escapeHtml(text)}</div>
+          <div class="max-w-[94%] bg-white border border-zinc-200/80 text-zinc-700 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line shadow-2xs">${escapeHtml(text)}${qHtml}</div>
           ${badgeNote ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHtml(badgeNote)}</span>` : ''}
         `;
       }
@@ -2145,7 +2182,9 @@
       const humNote = payload.humanize_copy
         ? 'Usa tono natural humano sin clichés de IA.'
         : 'Usa redacción estándar directa sin humanizar.';
-      const prompt = `Eres un asistente de presentaciones Canva.\nTema: ${payload.topic || 'general'}\nPáginas (máx 50): ${payload.num_pages || 'libre'}\nLímite palabras por diapositiva: 250.\n${humNote}\nPresentación actual:\n${currentTxt}\n\nPetición del usuario: ${payload.message}\n\nDevuelve ÚNICAMENTE un JSON válido: {"reply":"...","action":"update_slides|update_oral|reply_only","slides":[{"page":1,"title":"...","subtitle":"...","canva_text":"...","speaker_notes":"","canva_design":"..."}],"oral_text":"","updated_num_pages":null}`;
+      const minStr = payload.min_words_per_slide != null ? payload.min_words_per_slide : 'no indicado';
+      const maxStr = payload.max_words_per_slide != null ? payload.max_words_per_slide : 'no indicado';
+      const prompt = `Eres un asistente de presentaciones Canva.\nCONFIGURACIÓN DEL USUARIO:\n- Tema: ${payload.topic || '(sin tema)'}\n- Tipo: ${payload.standard} ${payload.custom_standard ? `(${payload.custom_standard})` : ''}\n- Páginas (máx 50): ${payload.num_pages || 'sin especificar'}\n- Mínimo de palabras por página: ${minStr}\n- Máximo de palabras por página: ${maxStr}\n- Público/curso: ${payload.audience_level || '(no indicado)'}\n- Requisitos: ${payload.requirements || '(ninguno)'}\n- Archivos info: ${(payload.info_files || []).map((f) => f.name).join(', ') || 'ninguno'}\n- Archivos base: ${(payload.base_files || []).map((f) => f.name).join(', ') || 'ninguno'}\n- Humanizar texto: ${payload.humanize_copy ? 'ON' : 'OFF'}\n${humNote}\nSi ves datos faltantes, contradicciones (como mínimo > máximo) o el usuario pide revisar dudas, usa "action": "ask_questions" y pon las preguntas concretas en "questions".\n\nPresentación actual:\n${currentTxt}\n\nPetición del usuario: ${payload.message}\n\nDevuelve ÚNICAMENTE un JSON válido: {"reply":"...","action":"ask_questions|update_slides|update_oral|reply_only","questions":[],"slides":[{"page":1,"title":"...","subtitle":"...","canva_text":"...","speaker_notes":"","canva_design":"..."}],"oral_text":"","updated_num_pages":null}`;
       const json = await postDirectGeminiJsonWithRetry({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { temperature: payload.humanize_copy ? 0.7 : 0.45, responseMimeType: 'application/json' },
@@ -2169,7 +2208,7 @@
       const btn = $('btnSendPresChat');
       btn.disabled = true;
       btn.textContent = '...';
-      $('globalStatus').textContent = 'Aplicando cambios del chatbot...';
+      $('globalStatus').textContent = 'Revisando presentación y respondiendo...';
 
       const parsedPages = parseInt($('presPages').value.trim(), 10);
       const payload = {
@@ -2178,9 +2217,15 @@
         topic: $('presTopic').value.trim(),
         num_pages: Number.isFinite(parsedPages) && parsedPages >= 1 ? parsedPages : null,
         standard: selectedStandard,
+        custom_standard: $('customStdInput').value.trim(),
         audience_level: $('presAudience').value,
         requirements: $('presReq').value,
+        min_words_per_slide: parseOptionalInt('presMinWords'),
+        max_words_per_slide: parseOptionalInt('presMaxWords'),
         canva_example_analysis: $('canvaStyleSummary').value.trim(),
+        info_files: presInfoFiles.slice(0, 5),
+        base_files: presBaseFiles.slice(0, 5),
+        canva_example_files: selectedStandard === 'ejemplo_canva' ? canvaExampleFiles.slice(0, 6) : [],
         slides: lastSlides,
         oral_text: lastOralText,
         include_notes: $('chkPresNotes').checked,
@@ -2212,11 +2257,16 @@
         } else if (data.action === 'update_oral' && data.oral_text) {
           renderOralResult(data.oral_text, data.after || clientAnalyzeAI(data.oral_text));
           badgeNote = 'Actualizado a texto oral en párrafos';
+        } else if (data.action === 'ask_questions' || (Array.isArray(data.questions) && data.questions.length)) {
+          badgeNote = 'Responde aquí abajo para continuar';
         }
 
-        const replyText = data.reply || 'Listo, he actualizado la presentación.';
-        appendPresChatBubble('assistant', replyText, badgeNote);
-        presChatHistory.push({ role: 'assistant', content: replyText });
+        const replyText = data.reply || 'Listo.';
+        appendPresChatBubble('assistant', replyText, badgeNote, data.questions || []);
+        const histSummary = Array.isArray(data.questions) && data.questions.length
+          ? `${replyText}\n${data.questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}`
+          : replyText;
+        presChatHistory.push({ role: 'assistant', content: histSummary });
         $('globalStatus').textContent = 'Listo';
       } catch (err) {
         appendPresChatBubble('assistant', `Error: ${err.message}`);
@@ -2226,6 +2276,11 @@
         btn.textContent = 'Enviar';
       }
     }
+
+    $('btnCheckPresDoubts').addEventListener('click', () => {
+      $('presChatPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      runPresentationChat('Lee todo lo que he puesto en la presentación (tema, páginas, mínimo y máximo de palabras, requisitos y archivos) y dime si tienes dudas con algo antes de crearla.');
+    });
 
     $('btnSendPresChat').addEventListener('click', () => runPresentationChat());
     $('presChatInput').addEventListener('keydown', (e) => {

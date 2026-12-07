@@ -149,6 +149,8 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertIn("Cargar archivo para sacar información", r_idx.text)
                 self.assertIn("Cargar archivo para basarse", r_idx.text)
                 self.assertIn("presHumanState", r_idx.text)
+                self.assertIn("Preguntar dudas", r_idx.text)
+                self.assertIn("Revisar ajustes y dudas", r_idx.text)
                 self.assertNotIn("Cargar ejemplo", r_idx.text)
                 self.assertNotIn('id="btnSample"', r_idx.text)
                 self.assertNotIn("data-pages=\"8\"", r_idx.text)
@@ -438,6 +440,27 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertGreaterEqual(len(nohum_done["slides"]), 2)
                 for s in nohum_done["slides"]:
                     self.assertLessEqual(_word_count(s["canva_text"]), 250)
+
+                # Probar que la IA lee el mínimo/máximo de palabras, archivos y pregunta sus dudas
+                r_doubts = client.post(
+                    "http://127.0.0.1:8009/api/presentation/chat",
+                    json={
+                        "message": "Lee todo lo que he puesto en la presentación (incluido el mínimo de palabras y archivos) y dime si tienes dudas antes de empezar.",
+                        "topic": "Energía",
+                        "num_pages": 5,
+                        "min_words_per_slide": 27,
+                        "max_words_per_slide": 55,
+                        "info_files": [{"name": "datos.txt", "mime": "text/plain", "data_b64": info_b64}],
+                        "include_notes": False,
+                        "humanize_copy": True,
+                    },
+                )
+                self.assertEqual(r_doubts.status_code, 200)
+                doubts_data = r_doubts.json()
+                print("\n[Live Chat Doubts Check]:", doubts_data.get("reply"), "| action:", doubts_data.get("action"), "| questions:", doubts_data.get("questions"))
+                self.assertEqual(doubts_data.get("action"), "ask_questions")
+                self.assertGreaterEqual(len(doubts_data.get("questions", [])), 1)
+                self.assertIn("27", f"{doubts_data.get('reply', '')} {' '.join(doubts_data.get('questions', []))}")
         finally:
             server.should_exit = True
             t.join(timeout=5)

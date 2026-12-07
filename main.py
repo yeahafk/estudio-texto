@@ -517,7 +517,7 @@ def _break_symmetry_and_boost_cv(text: str, rng: random.Random, target_cv: float
         pivots = ["Y se nota.", "Así de claro.", "Pasa mucho.", "No es poco."]
         rng.shuffle(pivots)
         pivot_idx = 0
-        while cv < target_cv and len(sents) >= 2 and pivot_idx < 3 and pivot_idx < len(pivots):
+        while cv < target_cv and len(sents) >= 2 and sum(lengths) >= 25 and pivot_idx < 3 and pivot_idx < len(pivots):
             longest_idx = max(range(len(sents)), key=lambda idx: lengths[idx])
             insert_pos = min(len(sents), longest_idx + 1)
             sents.insert(insert_pos, pivots[pivot_idx])
@@ -781,21 +781,23 @@ async def _post_gemini_json(
     model: str,
     api_key: str,
     payload: dict,
-    pace_seconds: float = 0.7,
+    pace_seconds: float = 0.8,
 ) -> httpx.Response:
-    """Llama a generateContent con pausa previa y reintentos automáticos ante HTTP 429/503."""
+    """Llama a generateContent con pausa previa, reintentos ante 429/503 y respaldo de modelo."""
     import asyncio
 
-    url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
     headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     if pace_seconds > 0:
         await asyncio.sleep(pace_seconds)
-    for attempt in range(3):
+    fallback_models = [model, model, "gemini-flash-lite-latest", "gemini-3.1-flash-lite"]
+    resp = None
+    for attempt, cur_model in enumerate(fallback_models):
+        url = f"{GEMINI_API_BASE}/models/{cur_model}:generateContent"
         resp = await client.post(url, headers=headers, json=payload)
-        if resp.status_code not in (429, 503) or attempt == 2:
+        if resp.status_code not in (429, 503, 404) or attempt == len(fallback_models) - 1:
             return resp
         retry_after = resp.headers.get("Retry-After", "").strip()
-        wait_s = float(retry_after) if retry_after.isdigit() else 2.5 * (attempt + 1)
+        wait_s = float(retry_after) if retry_after.isdigit() else 2.2 * (attempt + 1)
         await asyncio.sleep(min(wait_s, 10.0))
     return resp
 
@@ -809,17 +811,14 @@ async def _iter_gemini_tokens(
     temperature: float = 0.9,
     top_p: float = 0.95,
     extra_parts: list[dict] | None = None,
-    pace_seconds: float = 0.75,
+    pace_seconds: float = 0.85,
 ) -> AsyncIterator[str]:
-    """Stream text chunks from Gemini REST SSE endpoint with rate-limit pacing & 429 retry."""
+    """Stream text chunks from Gemini REST SSE endpoint with rate-limit pacing, 429/503 continuation & fallback model."""
     import asyncio
 
-    url = f"{GEMINI_API_BASE}/models/{model}:streamGenerateContent?alt=sse"
-    parts: list[dict] = list(extra_parts) if extra_parts else []
-    parts.append({"text": user_prompt})
     payload = {
         "systemInstruction": {"parts": [{"text": system_prompt}]},
-        "contents": [{"role": "user", "parts": parts}],
+        "contents": [{"role": "user", "parts": []}],
         "generationConfig": {
             "temperature": temperature,
             "topP": top_p,
@@ -833,13 +832,33 @@ async def _iter_gemini_tokens(
     if pace_seconds > 0:
         await asyncio.sleep(pace_seconds)
 
-    for attempt in range(3):
-        async with client.stream("POST", url, json=payload, headers=headers) as resp:
-            if resp.status_code in (429, 503) and attempt < 2:
+    emitted_so_far = ""
+    fallback_models = [model, model, "gemini-flash-lite-latest", "gemini-3.1-flash-lite"]
+    for attempt, cur_model in enumerate(fallback_models):
+        url = f"{GEMINI_API_BASE}/models/{cur_model}:streamGenerateContent?alt=sse"
+        cur_parts = list(extra_parts) if extra_parts else []
+        if emitted_so_far:
+            cur_parts.append({
+                "text": (
+                    f"{user_prompt}\n\n"
+                    f"[Ya llevas escrito este fragmento; continúa EXACTAMENTE desde la última palabra sin repetir nada anterior]:\n"
+                    f"{emitted_so_far[-1500:]}"
+                )
+            })
+        else:
+            cur_parts.append({"text": user_prompt})
+        cur_payload = {
+            **payload,
+            "contents": [{"role": "user", "parts": cur_parts}],
+        }
+
+        mid_stream_retry = False
+        async with client.stream("POST", url, json=cur_payload, headers=headers) as resp:
+            if resp.status_code in (429, 503, 404) and attempt < len(fallback_models) - 1:
                 await resp.aread()
                 retry_after = resp.headers.get("Retry-After", "").strip()
-                wait_s = float(retry_after) if retry_after.isdigit() else 2.8 * (attempt + 1)
-                await asyncio.sleep(min(wait_s, 12.0))
+                wait_s = float(retry_after) if retry_after.isdigit() else 2.2 * (attempt + 1)
+                await asyncio.sleep(min(wait_s, 10.0))
                 continue
             if resp.status_code != 200:
                 body = await resp.aread()
@@ -857,13 +876,27 @@ async def _iter_gemini_tokens(
                 except json.JSONDecodeError:
                     continue
 
+                if "error" in chunk:
+                    err = chunk["error"] or {}
+                    code = err.get("code")
+                    msg = err.get("message", "Error en stream de Gemini")
+                    if code in (429, 503) and attempt < len(fallback_models) - 1:
+                        mid_stream_retry = True
+                        break
+                    raise RuntimeError(f"Error Gemini ({code}): {msg}")
+
                 for cand in chunk.get("candidates", []):
                     cparts = cand.get("content", {}).get("parts", [])
                     for part in cparts:
                         txt = part.get("text", "")
                         if txt:
+                            emitted_so_far += txt
                             yield txt
-            return
+
+        if mid_stream_retry:
+            await asyncio.sleep(2.2 * (attempt + 1))
+            continue
+        return
 
 
 async def stream_two_pass_humanization(req: HumanizeRequest) -> AsyncIterator[str]:
@@ -1215,23 +1248,38 @@ async def stream_canva_presentation(req: PresentationRequest) -> AsyncIterator[s
         yield _sse("meta", {"model": model, "mode": "oral", "total_pages": 1, "batches": 1})
 
         raw_oral = ""
+        min_expected = min(req.min_words_per_slide or 80, 60)
         async with httpx.AsyncClient(timeout=timeout) as client:
-            try:
-                async for tok in _iter_gemini_tokens(
-                    client,
-                    api_key,
-                    model,
-                    system_prompt,
-                    user_prompt,
-                    temperature=0.9 if req.humanize_copy else 0.55,
-                    top_p=0.95,
-                    extra_parts=ref_parts or None,
-                ):
-                    raw_oral += tok
-                    yield _sse("token", {"token": tok})
-            except Exception as exc:
-                yield _sse("error", {"error": f"Error conectando con Gemini: {exc}"})
-                return
+            for oral_try in range(2):
+                attempt_raw = ""
+                cur_prompt = (
+                    user_prompt
+                    if oral_try == 0
+                    else f"{user_prompt}\nExplica el tema completo con tus propias palabras cotidianas, desarrollando varios párrafos largos y claros (sin cortar el texto)."
+                )
+                if oral_try > 0:
+                    await asyncio.sleep(1.2)
+                    yield _sse("token", {"token": "\n\n"})
+                try:
+                    async for tok in _iter_gemini_tokens(
+                        client,
+                        api_key,
+                        model,
+                        system_prompt,
+                        cur_prompt,
+                        temperature=(0.9 if oral_try == 0 else 0.72) if req.humanize_copy else 0.55,
+                        top_p=0.95,
+                        extra_parts=ref_parts or None,
+                    ):
+                        attempt_raw += tok
+                        yield _sse("token", {"token": tok})
+                except Exception as exc:
+                    yield _sse("error", {"error": f"Error conectando con Gemini: {exc}"})
+                    return
+
+                raw_oral = attempt_raw
+                if _word_count(raw_oral) >= min_expected:
+                    break
 
         final_oral = (
             postprocess_text(
@@ -1453,18 +1501,17 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
         except Exception:
             pass
 
-        # 2. Intentar generación nativa en Gemini Image si la cuenta tiene cuota
+        # 2. Intentar generación nativa en Gemini Image (sin reintentos largos si no hay cuota gratuita)
         for img_model in ("gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"):
             try:
-                ir = await _post_gemini_json(
-                    client,
-                    img_model,
-                    api_key,
-                    {
+                ir = await client.post(
+                    f"{GEMINI_API_BASE}/models/{img_model}:generateContent",
+                    headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                    json={
                         "contents": [{"parts": [{"text": visual_prompt}]}],
                         "generationConfig": {"responseModalities": ["IMAGE"]},
                     },
-                    pace_seconds=0.4,
+                    timeout=12.0,
                 )
                 if ir.status_code == 200:
                     for part in ir.json().get("candidates", [{}])[0].get("content", {}).get("parts", []):
@@ -1483,7 +1530,7 @@ async def generate_slide_image(req: SlideImageRequest) -> dict:
         encoded = quote(visual_prompt, safe="")
         poll_url = f"https://image.pollinations.ai/prompt/{encoded}?width=1024&height=576&nologo=true&seed={seed}"
         try:
-            pr = await client.get(poll_url)
+            pr = await client.get(poll_url, timeout=22.0)
             if pr.status_code == 200 and pr.headers.get("content-type", "").startswith("image/") and len(pr.content) > 2000:
                 mime = pr.headers["content-type"].split(";")[0].strip()
                 b64 = base64.b64encode(pr.content).decode("ascii")
@@ -1767,9 +1814,15 @@ class PresentationChatRequest(BaseModel):
     topic: str = Field(default="")
     num_pages: int | None = None
     standard: str = Field(default="estandar")
+    custom_standard: str = Field(default="")
     audience_level: str = Field(default="")
     requirements: str = Field(default="")
+    min_words_per_slide: int | None = None
+    max_words_per_slide: int | None = None
     canva_example_analysis: str = Field(default="")
+    info_files: list[UploadedFilePayload] = Field(default_factory=list)
+    base_files: list[UploadedFilePayload] = Field(default_factory=list)
+    canva_example_files: list[UploadedFilePayload] = Field(default_factory=list)
     slides: list[dict] = Field(default_factory=list)
     oral_text: str = Field(default="")
     include_notes: bool = Field(default=False)
@@ -1797,7 +1850,7 @@ async def presentation_chat_endpoint(req: PresentationChatRequest) -> dict:
     elif req.oral_text.strip():
         current_slides_txt = f"[MODO TEXTO ORAL ACTUAL]\n{req.oral_text.strip()}"
     else:
-        current_slides_txt = "(Aún no hay diapositivas generadas; puedes crearlas si el usuario lo pide o sugerir ideas.)"
+        current_slides_txt = "(Aún no hay diapositivas generadas; puedes crearlas o preguntar primero si te faltan datos.)"
 
     hist_lines: list[str] = []
     for h in req.history[-10:]:
@@ -1808,24 +1861,26 @@ async def presentation_chat_endpoint(req: PresentationChatRequest) -> dict:
     hist_block = "\n".join(hist_lines)
 
     human_rule_line = (
-        '3. Mantén tono humano sin clichés de IA ("cabe destacar", "en conclusión", "fundamental", "crucial", "panorama", "entramado", "potenciar", "en el vertiginoso mundo actual", "guiones largos —").'
+        '4. Mantén tono humano sin clichés de IA ("cabe destacar", "en conclusión", "fundamental", "crucial", "panorama", "entramado", "potenciar", "en el vertiginoso mundo actual", "guiones largos —").'
         if req.humanize_copy
-        else "3. Redacta de forma directa, clara y estándar sin aplicar estilos de humanización anti-detección."
+        else "4. Redacta de forma directa, clara y estándar sin aplicar estilos de humanización anti-detección."
     )
 
     sys_prompt = f"""Eres un asistente experto en presentaciones de Canva integrado justo al lado del editor del usuario.
-Puedes hablar con el usuario, aconsejarle y, sobre todo, MODIFICAR o REESCRIBIR su presentación entera (cambiar formato, estilo, número de páginas, idioma, tono, estructura de Canva, convertirlo a preguntas/respuestas, pitch, exposición oral en párrafos, editar una diapositiva concreta, etc.).
+Tienes acceso completo a TODO lo que el usuario ha puesto en la configuración de la presentación (tema, tipo, estándar personalizado, número de páginas, mínimo y máximo de palabras, curso/público, requisitos, archivos de información/base/Canva ejemplo y el estado actual de las diapositivas).
 
 REGLAS IMPORTANTES:
-1. Si el usuario pide cambiar el formato, modificar páginas, añadir/quitar diapositivas, reescribir textos, traducir, crear la presentación desde cero o pasarla a texto oral, pon "action": "update_slides" (o "update_oral" si pide párrafos orales sin diapositivas) y devuelve TODOS los bloques actualizados completos (máximo {MAX_SLIDES} páginas y máximo {MAX_SLIDE_WORDS} palabras por canva_text).
-2. Si el usuario solo hace una pregunta general o pide consejo sin pedir cambios en las diapositivas, pon "action": "reply_only".
+1. Lee y respeta SIEMPRE todos los parámetros configurados (incluido el mínimo y máximo de palabras por página, número de páginas, público, requisitos y si humanizar texto está activo o desactivado).
+2. SI TIENES DUDAS o ves datos incompletos o contradictorios (por ejemplo: falta el tema, falta saber el curso/enfoque, mínimo de palabras > máximo de palabras, el usuario pide revisar sus ajustes antes de generar, o no queda claro cómo aplicar un requisito o archivo), pon "action": "ask_questions", resume brevemente qué ajustes has leído y haz 1 a 4 preguntas concretas en "reply" y en "questions".
+3. Si todo está claro y el usuario pide generar, modificar formato, cambiar tono, ajustar la longitud al mínimo/máximo, añadir/quitar diapositivas, traducir o pasar a texto oral, pon "action": "update_slides" (o "update_oral") y devuelve TODOS los bloques completos cumpliendo el rango de palabras configurado (máximo {MAX_SLIDES} páginas y máximo {MAX_SLIDE_WORDS} palabras por canva_text). Si solo conversa o pide consejo, pon "action": "reply_only".
 {human_rule_line}
-4. Respeta si include_notes es true/false (a menos que el usuario te pida explícitamente añadir o quitar el guion de lo que decir).
+5. Respeta si include_notes es true/false (a menos que el usuario te pida explícitamente añadir o quitar el guion de lo que decir).
 
 Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
 {{
-  "reply": "Mensaje corto, cercano y claro para el usuario explicando qué has cambiado o respondiendo su duda.",
-  "action": "update_slides | update_oral | reply_only",
+  "reply": "Mensaje corto, cercano y claro en español explicando qué has leído/cambiado o planteando tus dudas.",
+  "action": "ask_questions | update_slides | update_oral | reply_only",
+  "questions": ["Pregunta concreta 1 si tienes dudas", "Pregunta 2 (vacío [] si no hay dudas)"],
   "slides": [
     {{
       "page": 1,
@@ -1840,19 +1895,40 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
   "updated_num_pages": entero o null
 }}"""
 
+    info_names = ", ".join(f.name for f in req.info_files[:5]) or "(ninguno)"
+    base_names = ", ".join(f.name for f in req.base_files[:5]) or "(ninguno)"
+    canva_names = ", ".join(f.name for f in req.canva_example_files[:6]) or "(ninguno)"
+
     ctx_prompt = (
-        f"CONTEXTO DE LA PRESENTACIÓN:\n"
+        f"CONFIGURACIÓN COMPLETA QUE HA PUESTO EL USUARIO EN LA PRESENTACIÓN:\n"
         f"- Tema: {req.topic or '(no especificado)'}\n"
-        f"- Páginas configuradas: {req.num_pages or 'libre'}\n"
-        f"- Público/curso: {req.audience_level or '(general)'}\n"
-        f"- Requisitos del usuario: {req.requirements or '(ninguno)'}\n"
+        f"- Tipo elegido: {req.standard}\n"
+        f"- Descripción personalizada: {req.custom_standard or '(ninguna)'}\n"
+        f"- Número de páginas puesto: {req.num_pages if req.num_pages is not None else '(sin especificar)'}\n"
+        f"- Mínimo de palabras por página: {req.min_words_per_slide if req.min_words_per_slide is not None else '(no indicado)'}\n"
+        f"- Máximo de palabras por página: {req.max_words_per_slide if req.max_words_per_slide is not None else '(no indicado)'}\n"
+        f"- Público/curso: {req.audience_level or '(no indicado)'}\n"
+        f"- Requisitos/rúbrica: {req.requirements or '(ninguno)'}\n"
+        f"- Archivos para sacar información: {info_names}\n"
+        f"- Archivos para basarse: {base_names}\n"
+        f"- Archivos Canva de ejemplo: {canva_names}\n"
         f"- Guía de Canva ejemplo: {req.canva_example_analysis or '(ninguna)'}\n"
-        f"- Guion por diapositiva (include_notes): {req.include_notes}\n"
-        f"- Sugerir diseño Canva (include_canva_tips): {req.include_canva_tips}\n\n"
+        f"- Qué decir por diapositiva (include_notes): {'ON' if req.include_notes else 'OFF'}\n"
+        f"- Sugerir diseño Canva (include_canva_tips): {'ON' if req.include_canva_tips else 'OFF'}\n"
+        f"- Humanizar texto (humanize_copy): {'ON' if req.humanize_copy else 'OFF'}\n\n"
         f"ESTADO ACTUAL DE LA PRESENTACIÓN:\n{current_slides_txt[:22000]}\n\n"
         + (f"HISTORIAL RECIENTE DEL CHAT:\n{hist_block}\n\n" if hist_block else "")
         + f"MENSAJE ACTUAL DEL USUARIO:\n{req.message.strip()}"
     )
+
+    chat_parts: list[dict] = []
+    for f in req.info_files[:5]:
+        chat_parts.extend(_file_to_gemini_parts(f, "ARCHIVO PARA SACAR INFORMACIÓN"))
+    for f in req.base_files[:5]:
+        chat_parts.extend(_file_to_gemini_parts(f, "ARCHIVO PARA BASARSE"))
+    for f in req.canva_example_files[:6]:
+        chat_parts.extend(_file_to_gemini_parts(f, "CANVA DE EJEMPLO"))
+    chat_parts.append({"text": ctx_prompt})
 
     timeout = httpx.Timeout(connect=10.0, read=90.0, write=30.0, pool=10.0)
     async with httpx.AsyncClient(timeout=timeout) as client:
@@ -1862,7 +1938,7 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
             api_key,
             {
                 "systemInstruction": {"parts": [{"text": sys_prompt}]},
-                "contents": [{"role": "user", "parts": [{"text": ctx_prompt}]}],
+                "contents": [{"role": "user", "parts": chat_parts}],
                 "generationConfig": {
                     "temperature": 0.72 if req.humanize_copy else 0.45,
                     "responseMimeType": "application/json",
