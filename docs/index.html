@@ -5248,8 +5248,10 @@
     }
 
     // Auto-guardado y recuperación automática de borrador en el navegador
-    let _draftSaveTimer = null;
+    var _draftSaveTimer = null;
+    var _draftReady = false;
     function scheduleDraftSave() {
+      if (!_draftReady) return;
       if (_draftSaveTimer) clearTimeout(_draftSaveTimer);
       _draftSaveTimer = setTimeout(() => {
         try {
@@ -5298,6 +5300,7 @@
           if ($('draftSavedBadge')) $('draftSavedBadge').classList.remove('hidden');
         }
       } catch {}
+      _draftReady = true;
     })();
   </script>
 </body>
