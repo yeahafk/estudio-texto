@@ -2359,6 +2359,70 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
     return parsed
 
 
+class TtsRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=6000)
+    voice: str = Field("Kore", max_length=40)
+    style: str = Field("natural, clear and engaging student presentation tone", max_length=180)
+
+
+@app.post("/api/tts")
+async def generate_tts(req: TtsRequest) -> dict:
+    """Genera audio hablado (WAV) usando Gemini 3.8 TTS a partir del guion o discurso oral."""
+    api_key = _get_api_key()
+    clean_text = _normalize_valencian_possessives(req.text.strip())[:4500]
+    if not clean_text:
+        raise HTTPException(status_code=400, detail="Escribe texto o notas para generar audio.")
+
+    allowed_voices = {"Kore", "Puck", "Charon", "Aoede", "Fenrir", "Zephyr", "Leda", "Orus"}
+    voice_name = req.voice.strip() if req.voice.strip() in allowed_voices else "Kore"
+    style_note = (req.style or "natural, clear and engaging").strip()[:160]
+
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+    timeout = httpx.Timeout(connect=10.0, read=60.0, write=15.0, pool=10.0)
+    last_err = ""
+
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for tts_model in ("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"):
+            payload = {
+                "model": tts_model,
+                "input": [{
+                    "type": "user_input",
+                    "content": [{
+                        "type": "text",
+                        "text": clean_text,
+                        "annotations": [{
+                            "type": "speech_metadata",
+                            "style": style_note,
+                        }],
+                    }],
+                }],
+                "response_format": {"type": "audio"},
+                "generation_config": {
+                    "speech_config": [{"voice": voice_name}],
+                },
+            }
+            resp = await client.post(f"{GEMINI_API_BASE}/interactions", json=payload, headers=headers)
+            if resp.status_code == 200:
+                data = resp.json()
+                for step in reversed(data.get("steps", [])):
+                    if step.get("type") == "model_output":
+                        for item in reversed(step.get("content", [])):
+                            if item.get("type") == "audio" and item.get("data"):
+                                return {
+                                    "audio_b64": item["data"],
+                                    "mime_type": item.get("mime_type") or "audio/wav",
+                                    "model": tts_model,
+                                    "voice": voice_name,
+                                }
+                last_err = "Respuesta de Gemini TTS sin bloque de audio."
+            else:
+                last_err = f"HTTP {resp.status_code}: {resp.text[:220]}"
+                if resp.status_code not in (404, 429, 503):
+                    break
+
+    raise HTTPException(status_code=502, detail=last_err or "No se pudo generar el audio con Gemini TTS.")
+
+
 if __name__ == "__main__":
     import uvicorn
 

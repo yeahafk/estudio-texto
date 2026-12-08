@@ -171,6 +171,10 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertIn("topic-starter-chip", r_idx.text)
                 self.assertIn("quick-refine-btn", r_idx.text)
                 self.assertIn("est_draft_v1", r_idx.text)
+                self.assertIn("btnEdSpeakNotes", r_idx.text)
+                self.assertIn("btnPresSpeak", r_idx.text)
+                self.assertIn("generateGeminiSpeech", r_idx.text)
+                self.assertIn("statLines", r_idx.text)
                 self.assertNotIn("Cargar ejemplo", r_idx.text)
                 self.assertNotIn('id="btnSample"', r_idx.text)
                 self.assertNotIn("data-pages=\"8\"", r_idx.text)
@@ -504,6 +508,16 @@ class TestHumanizadorPro(unittest.TestCase):
                 self.assertGreaterEqual(len(doubts_data.get("questions", [])), 1)
                 combined_doubts = f"{doubts_data.get('reply', '')} {' '.join(doubts_data.get('questions', []))}"
                 self.assertTrue(any(tok in combined_doubts for tok in ("27", "55", "35%")))
+
+                # Probar Gemini 3.8 TTS (/api/tts) con texto breve
+                r_tts = client.post(
+                    "http://127.0.0.1:8009/api/tts",
+                    json={"text": "Hola, esta es una prueba rápida de voz.", "voice": "Kore"},
+                )
+                self.assertEqual(r_tts.status_code, 200)
+                tts_data = r_tts.json()
+                self.assertTrue(len(tts_data.get("audio_b64", "")) > 200)
+                print("\n[Live Gemini 3.8 TTS]:", tts_data.get("model"), tts_data.get("mime_type"), "bytes:", len(tts_data.get("audio_b64", "")))
         finally:
             server.should_exit = True
             t.join(timeout=5)

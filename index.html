@@ -923,6 +923,18 @@
                 <div>
                   <label for="edNotesInput" class="block text-[11px] font-medium text-zinc-600 mb-0.5">Notas de orador (qué decir)</label>
                   <textarea id="edNotesInput" rows="2" placeholder="Guion hablado opcional para esta página..." class="w-full rounded-lg bg-white border border-zinc-200 px-2.5 py-1.5 text-xs resize-y"></textarea>
+                  <div class="mt-2 flex items-center gap-1.5 flex-wrap">
+                    <select id="edTtsVoice" title="Voz de Gemini TTS" class="rounded-lg bg-white border border-zinc-200 px-2 py-1 text-[11px] font-medium text-zinc-800">
+                      <option value="Kore">Voz: Kore (Clara)</option>
+                      <option value="Puck">Voz: Puck (Dinámica)</option>
+                      <option value="Charon">Voz: Charon (Serena)</option>
+                      <option value="Aoede">Voz: Aoede (Suave)</option>
+                    </select>
+                    <button id="btnEdSpeakNotes" type="button" class="flex-1 py-1 px-2.5 rounded-lg text-[11px] font-semibold bg-zinc-950 hover:bg-zinc-800 text-white transition">
+                      Escuchar guion (Voz IA)
+                    </button>
+                  </div>
+                  <audio id="edTtsAudio" controls class="hidden w-full h-8 mt-2"></audio>
                 </div>
               </div>
 
@@ -1020,6 +1032,8 @@
           <span id="presModalCounter" class="tabular-nums text-zinc-300">1 / 1</span>
           <button id="btnPresNext" type="button" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700">Siguiente</button>
           <button id="btnPresNotesToggle" type="button" class="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sky-300 font-medium">Ver notas (N)</button>
+          <button id="btnPresSpeak" type="button" class="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-emerald-300 font-medium">Escuchar voz</button>
+          <audio id="presTtsAudio" class="hidden"></audio>
           <button id="btnPresClose" type="button" class="px-3.5 py-2 rounded-lg bg-white text-zinc-950 font-semibold ml-1 sm:ml-2">Salir (Esc)</button>
         </div>
       </div>
@@ -2101,11 +2115,11 @@
       return lines;
     }
 
-    function fitTitlePxForCanvas(ctx, text, maxWidth, startPx, fontFace, minPx = 18) {
+    function fitTitlePxForCanvas(ctx, text, maxWidth, startPx, fontFace, minPx = 18, weight = 700) {
       const words = String(text || '').trim().split(/\s+/).filter(Boolean);
       let px = startPx;
       while (px > minPx) {
-        ctx.font = `700 ${px}px "${fontFace}", sans-serif`;
+        ctx.font = `${weight} ${px}px "${fontFace}", sans-serif`;
         const maxWordW = words.reduce((mx, w) => Math.max(mx, ctx.measureText(w).width), 0);
         if (maxWordW <= maxWidth) break;
         px = Math.max(minPx, Math.floor(px * 0.90));
@@ -2303,16 +2317,31 @@
         const cardH = Math.min(safeH * 0.86, 480);
         const sx = padX + pos.title.x;
         const sy = padTop + Math.round((safeH - cardH) / 2) + pos.title.y;
-        const bigTok = (s.kicker || items[0] || String(s.page)).slice(0, 14);
-        const bigPx = fitTitlePxForCanvas(ctx, bigTok, cardW - 64, Math.round(84 * uScale), fp.hFace, 28);
+        const bigTok = (s.kicker || items[0] || String(s.page)).slice(0, 18);
+        const statInnerW = cardW - 80;
+        let bigPx = fitTitlePxForCanvas(ctx, bigTok, statInnerW, Math.round(78 * uScale), fp.hFace, 26, 800);
+        let statLines = [];
+        while (bigPx >= 26) {
+          ctx.font = `800 ${bigPx}px "${fp.hFace}", sans-serif`;
+          statLines = wrapCanvasLines(ctx, bigTok, statInnerW);
+          const statH = statLines.length * Math.round(bigPx * 1.06);
+          if ((statLines.length <= 2 && statH <= Math.round(cardH * 0.52)) || bigPx <= 26) break;
+          bigPx = Math.max(26, Math.floor(bigPx * 0.90));
+        }
+        const statLineH = Math.round(bigPx * 1.06);
         ctx.font = `500 20px "${fp.bFace}", sans-serif`;
-        const subTokLines = wrapCanvasLines(ctx, s.subtitle || 'Dato clave', cardW - 64);
+        const subTokLines = wrapCanvasLines(ctx, s.subtitle || 'Dato clave', statInnerW);
+        const subLineH = 28;
+        const statGap = 16;
+        const totalStatH = statLines.length * statLineH + statGap + subTokLines.length * subLineH;
+        const statTopPad = Math.max(28, Math.round((cardH - totalStatH) / 2));
         scene.bigStatBox = {
           drag: 'title',
           x: sx, y: sy, w: cardW, h: cardH, radius: 24,
           bg: th.surface, border: hexToRgba(th.accent, 0.32),
-          stat: bigTok, statPx: bigPx, statColor: th.accent,
-          subLines: subTokLines, subText: s.subtitle || 'Dato clave', subPx: 20, subColor: th.muted,
+          stat: bigTok, statLines, statPx: bigPx, statLineH, statColor: th.accent,
+          subLines: subTokLines, subText: s.subtitle || 'Dato clave', subPx: 20, subLineH, subColor: th.muted,
+          statTopPad, statGap,
         };
 
         const rightW = Math.round(safeW * 0.56);
@@ -2537,10 +2566,10 @@
         : '';
 
       const bigStatHtml = sc.bigStatBox
-        ? `<div ${interactive ? `data-drag-target="title"` : ''} class="${dragFrameCls} absolute flex flex-col justify-center p-10" style="left:${sc.bigStatBox.x}px;top:${sc.bigStatBox.y}px;width:${sc.bigStatBox.w}px;height:${sc.bigStatBox.h}px;border-radius:${sc.bigStatBox.radius}px;background:${sc.bigStatBox.bg};border:1px solid ${sc.bigStatBox.border};outline-color:${hexToRgba(th.accent, 0.7)}">
+        ? `<div ${interactive ? `data-drag-target="title"` : ''} class="${dragFrameCls} absolute flex flex-col justify-center" style="left:${sc.bigStatBox.x}px;top:${sc.bigStatBox.y}px;width:${sc.bigStatBox.w}px;height:${sc.bigStatBox.h}px;padding:0 40px;border-radius:${sc.bigStatBox.radius}px;background:${sc.bigStatBox.bg};border:1px solid ${sc.bigStatBox.border};outline-color:${hexToRgba(th.accent, 0.7)}">
              ${handleTag('title', 'Mover tarjeta')}
-             <div ${ce} data-edit-field="kicker" class="outline-none font-extrabold leading-none" style="font-size:${sc.bigStatBox.statPx}px;color:${sc.bigStatBox.statColor};font-family:${fp.h}">${escapeHtml(sc.bigStatBox.stat)}</div>
-             <div ${ce} data-edit-field="subtitle" class="outline-none font-medium mt-4" style="font-size:${sc.bigStatBox.subPx}px;line-height:28px;color:${sc.bigStatBox.subColor};font-family:${fp.b}">${escapeHtml(sc.bigStatBox.subText)}</div>
+             <div ${ce} data-edit-field="kicker" class="outline-none font-extrabold whitespace-pre-line" style="font-size:${sc.bigStatBox.statPx}px;line-height:${sc.bigStatBox.statLineH}px;color:${sc.bigStatBox.statColor};font-family:${fp.h}">${escapeHtml(interactive ? sc.bigStatBox.stat : sc.bigStatBox.statLines.join('\n'))}</div>
+             <div ${ce} data-edit-field="subtitle" class="outline-none font-medium whitespace-pre-line" style="margin-top:${sc.bigStatBox.statGap}px;font-size:${sc.bigStatBox.subPx}px;line-height:${sc.bigStatBox.subLineH}px;color:${sc.bigStatBox.subColor};font-family:${fp.b}">${escapeHtml(interactive ? sc.bigStatBox.subText : sc.bigStatBox.subLines.join('\n'))}</div>
            </div>`
         : '';
 
@@ -2971,18 +3000,27 @@
       if (!box || !box.lines) return;
       ctx.font = `${box.weight || 400} ${box.px}px "${box.font}", sans-serif`;
       ctx.fillStyle = box.color;
-      ctx.textBaseline = 'top';
+      ctx.textBaseline = 'middle';
       ctx.textAlign = box.align === 'center' ? 'center' : box.align === 'right' ? 'right' : 'left';
       const ax = box.align === 'center' ? box.x + box.w / 2 : box.align === 'right' ? box.x + box.w : box.x;
       box.lines.forEach((ln, li) => {
-        ctx.fillText(ln, ax, box.y + li * box.lineH);
+        ctx.fillText(ln, ax, box.y + li * box.lineH + box.lineH / 2);
       });
     }
 
     // EXPORTACIÓN 1:1 WYSIWYG USANDO LA MISMA ESCENA EXACTA 1280x720 (ESCALADA A FULL HD 1920x1080)
     async function renderSlideToCanvas(s, idx, total) {
-      if (document.fonts && document.fonts.ready) {
-        await document.fonts.ready.catch(() => {});
+      const thPre = getSlideTheme(s);
+      const fpPre = FONT_PRESETS[(s.font_preset && FONT_PRESETS[s.font_preset]) || editorTheme.font_preset] || FONT_PRESETS.modern;
+      if (document.fonts && document.fonts.load) {
+        await Promise.all([
+          document.fonts.load(`700 44px "${fpPre.hFace}"`).catch(() => {}),
+          document.fonts.load(`800 64px "${fpPre.hFace}"`).catch(() => {}),
+          document.fonts.load(`400 24px "${fpPre.bFace}"`).catch(() => {}),
+          document.fonts.load(`500 22px "${fpPre.bFace}"`).catch(() => {}),
+          document.fonts.load(`600 18px "${fpPre.bFace}"`).catch(() => {}),
+          document.fonts.ready.catch(() => {}),
+        ]);
       }
       const outScale = 1.5;
       const canvas = document.createElement('canvas');
@@ -3022,7 +3060,9 @@
         ctx.fillStyle = sc.kicker.color;
         ctx.font = `700 ${sc.kicker.px}px "${sc.kicker.font}", sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(sc.kicker.text, sc.kicker.x + sc.kicker.w / 2, sc.kicker.y + Math.round((sc.kicker.h - sc.kicker.px) / 2));
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sc.kicker.text, sc.kicker.x + sc.kicker.w / 2, sc.kicker.y + sc.kicker.h / 2);
+        ctx.textBaseline = 'top';
       }
 
       drawTextBoxLines(ctx, sc.title);
@@ -3041,13 +3081,32 @@
         ctx.strokeStyle = b.border;
         ctx.lineWidth = 1;
         ctx.stroke();
-        ctx.fillStyle = b.statColor;
-        ctx.font = `800 ${b.statPx}px "${sc.fp.hFace}", sans-serif`;
-        ctx.textAlign = 'left';
-        ctx.fillText(b.stat, b.x + 40, b.y + Math.round(b.h * 0.36));
-        ctx.fillStyle = b.subColor;
-        ctx.font = `500 ${b.subPx}px "${sc.fp.bFace}", sans-serif`;
-        b.subLines.forEach((ln, li) => ctx.fillText(ln, b.x + 40, b.y + Math.round(b.h * 0.62) + li * 28));
+        let curStatY = b.y + b.statTopPad;
+        drawTextBoxLines(ctx, {
+          x: b.x + 40,
+          y: curStatY,
+          w: b.w - 80,
+          lines: b.statLines,
+          px: b.statPx,
+          lineH: b.statLineH,
+          align: 'left',
+          color: b.statColor,
+          font: sc.fp.hFace,
+          weight: 800,
+        });
+        curStatY += b.statLines.length * b.statLineH + b.statGap;
+        drawTextBoxLines(ctx, {
+          x: b.x + 40,
+          y: curStatY,
+          w: b.w - 80,
+          lines: b.subLines,
+          px: b.subPx,
+          lineH: b.subLineH,
+          align: 'left',
+          color: b.subColor,
+          font: sc.fp.bFace,
+          weight: 500,
+        });
       }
 
       sc.cards.forEach((c) => {
@@ -3147,10 +3206,16 @@
               <span class="text-xs tabular-nums text-zinc-500">${wc} palabras</span>
               ${metricsBadge}
             </div>
-            <button type="button" id="btnCopyOral" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white transition">
-              Copiar texto
-            </button>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" id="btnOralTts" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition">
+                Escuchar con voz IA
+              </button>
+              <button type="button" id="btnCopyOral" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white transition">
+                Copiar texto
+              </button>
+            </div>
           </div>
+          <audio id="oralTtsAudio" controls class="hidden w-full h-9"></audio>
           <div class="text-[15px] text-zinc-800 whitespace-pre-line leading-relaxed">${escapeHtml(text)}</div>
         </article>
       `;
@@ -3160,6 +3225,10 @@
           await navigator.clipboard.writeText(lastOralText);
           showToast('Texto oral copiado');
         });
+      }
+      const oralTtsBtn = $('btnOralTts');
+      if (oralTtsBtn) {
+        oralTtsBtn.addEventListener('click', () => playTtsIntoAudio(lastOralText, $('oralTtsAudio'), oralTtsBtn));
       }
     }
 
@@ -5302,6 +5371,119 @@
       } catch {}
       _draftReady = true;
     })();
+
+    // Gemini 3.8 TTS (Texto a voz natural para ensayar guiones y discursos)
+    const _ttsCache = {};
+    async function generateGeminiSpeech(text, voice = 'Kore') {
+      const clean = normalizeValencianPossessives(String(text || '').trim()).slice(0, 4500);
+      if (!clean) throw new Error('No hay texto o notas para leer en voz alta.');
+      const cacheKey = `${voice}::${clean}`;
+      if (_ttsCache[cacheKey]) return _ttsCache[cacheKey];
+
+      if (staticMode && !remoteUrl) {
+        if (!directApiKey) {
+          $('staticSetupBox').classList.remove('hidden');
+          throw new Error('Configura tu API key para usar Gemini Voz IA en modo estático.');
+        }
+        let lastErr = '';
+        for (const ttsModel of ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts']) {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(directApiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: ttsModel,
+              input: [{
+                type: 'user_input',
+                content: [{
+                  type: 'text',
+                  text: clean,
+                  annotations: [{ type: 'speech_metadata', style: 'natural, clear and engaging student presentation tone' }],
+                }],
+              }],
+              response_format: { type: 'audio' },
+              generation_config: { speech_config: [{ voice }] },
+            }),
+          });
+          if (r.ok) {
+            const data = await r.json();
+            const steps = Array.isArray(data.steps) ? [...data.steps].reverse() : [];
+            for (const step of steps) {
+              if (step.type === 'model_output' && Array.isArray(step.content)) {
+                const audioItem = [...step.content].reverse().find((c) => c.type === 'audio' && c.data);
+                if (audioItem) {
+                  const resObj = { dataUrl: `data:${audioItem.mime_type || 'audio/wav'};base64,${audioItem.data}` };
+                  _ttsCache[cacheKey] = resObj;
+                  return resObj;
+                }
+              }
+            }
+          }
+          lastErr = `Error TTS (${r.status})`;
+        }
+        throw new Error(lastErr || 'No se pudo generar el audio.');
+      }
+
+      const resp = await fetch(`${backendBase}/api/tts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: clean, voice }),
+      });
+      const d = await resp.json().catch(() => ({}));
+      if (!resp.ok || !d.audio_b64) throw new Error(d.detail || 'No se pudo generar el audio con Gemini TTS.');
+      const resObj = { dataUrl: `data:${d.mime_type || 'audio/wav'};base64,${d.audio_b64}` };
+      _ttsCache[cacheKey] = resObj;
+      return resObj;
+    }
+
+    async function playTtsIntoAudio(text, audioEl, btnEl) {
+      if (!audioEl || !btnEl) return;
+      const origTxt = btnEl.textContent;
+      const voice = ($('edTtsVoice') && $('edTtsVoice').value) || 'Kore';
+      btnEl.disabled = true;
+      btnEl.textContent = 'Generando voz...';
+      $('globalStatus').textContent = 'Generando voz IA...';
+      try {
+        const res = await generateGeminiSpeech(text, voice);
+        audioEl.src = res.dataUrl;
+        audioEl.classList.remove('hidden');
+        await audioEl.play().catch(() => {});
+        $('globalStatus').textContent = 'Audio listo';
+      } catch (err) {
+        $('globalStatus').textContent = 'Aviso';
+        showToast(err.message || 'No se pudo generar voz');
+      } finally {
+        btnEl.disabled = false;
+        btnEl.textContent = origTxt;
+      }
+    }
+
+    if ($('btnEdSpeakNotes')) {
+      $('btnEdSpeakNotes').addEventListener('click', () => {
+        ensureEditorHasSlides();
+        const s = lastSlides[editorSlideIdx];
+        const speechText = (s.speaker_notes && s.speaker_notes.trim())
+          ? s.speaker_notes.trim()
+          : `${s.title || ''}. ${s.subtitle || ''}. ${s.canva_text || ''}`.trim();
+        playTtsIntoAudio(speechText, $('edTtsAudio'), $('btnEdSpeakNotes'));
+      });
+    }
+
+    if ($('btnPresSpeak')) {
+      $('btnPresSpeak').addEventListener('click', () => {
+        const s = lastSlides[presentModalIdx];
+        if (!s) return;
+        const speechText = (s.speaker_notes && s.speaker_notes.trim())
+          ? s.speaker_notes.trim()
+          : `${s.title || ''}. ${s.subtitle || ''}. ${s.canva_text || ''}`.trim();
+        playTtsIntoAudio(speechText, $('presTtsAudio'), $('btnPresSpeak'));
+      });
+    }
+
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (presViewMode === 'editor' && lastSlides.length) renderCanvaEditor();
+      }).catch(() => {});
+    }
   </script>
 </body>
 </html>
